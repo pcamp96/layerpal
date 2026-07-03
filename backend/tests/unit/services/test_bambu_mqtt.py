@@ -1328,6 +1328,29 @@ class TestApplyTrayExistBitsHelper:
         assert cleared == 0
         assert units[0]["tray"][0]["tray_type"] == "PLA"
 
+    def test_ams_lite_non_contiguous_unit_id_uses_local_tray_bits(self):
+        """A2L reports its AMS Lite-style unit as id=16, but tray_exist_bits
+        still addresses the module's local slots as bits 0-3. Treating id=16
+        as a regular AMS global offset would read bits 64-67 and mark every
+        loaded A2L slot empty.
+        """
+        from backend.app.services.bambu_mqtt import apply_tray_exist_bits
+
+        units = [
+            {
+                "id": 16,
+                "tray": [
+                    {"id": 0, "tray_type": "PLA"},
+                    {"id": 1, "tray_type": "PETG"},
+                    {"id": 2, "tray_type": "ABS"},
+                    {"id": 3, "tray_type": "TPU"},
+                ],
+            }
+        ]
+        cleared = apply_tray_exist_bits(units, "f", power_on_flag=True)
+        assert cleared == 0
+        assert [tray["tray_type"] for tray in units[0]["tray"]] == ["PLA", "PETG", "ABS", "TPU"]
+
     def test_string_ids_handled(self):
         """Bridge cache stores ids as strings (JSON wire format)."""
         from backend.app.services.bambu_mqtt import apply_tray_exist_bits

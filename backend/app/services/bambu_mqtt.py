@@ -81,7 +81,9 @@ def apply_tray_exist_bits(
     so spool removal is detected without requiring a manual reconnect.
 
     AMS-HT units (``id >= 128``) use a separate addressing scheme and are
-    skipped here.
+    skipped here. AMS Lite-style modules can report non-contiguous unit ids
+    (for example A2L reports unit ``16``); those still use local tray bits
+    0-3 rather than ``unit_id * 4 + tray_id`` addressing.
 
     `tray_exist_bits_str` is expected as a hex string (firmware sends it that
     way). Ints are tolerated for defensive symmetry but typically not seen
@@ -129,7 +131,7 @@ def apply_tray_exist_bits(
                 continue
             if not isinstance(tray_id, int):
                 continue
-            global_bit = ams_id * 4 + tray_id
+            global_bit = tray_id if ams_id >= 16 else ams_id * 4 + tray_id
             slot_exists = (tray_exist_bits >> global_bit) & 1
             if slot_exists:
                 continue
