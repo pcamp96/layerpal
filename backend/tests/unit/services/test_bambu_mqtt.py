@@ -933,6 +933,51 @@ class TestAMSDataMerging:
             "Without power_on_flag, clearing should proceed (defaults to True)"
         )
 
+    def test_zero_tray_exist_bits_does_not_override_loaded_tray_payload(self, mqtt_client):
+        """A2L/AMS Lite can report loaded tray metadata while tray_exist_bits is zero.
+
+        Treat an all-zero bitmask as non-authoritative when the same payload
+        carries fresh loaded slot content; otherwise the AMS card renders every
+        A2L spool as Empty despite the printer sending filament details.
+        """
+        loaded_ams = {
+            "ams": [
+                {
+                    "id": 0,
+                    "tray": [
+                        {
+                            "id": 0,
+                            "tray_type": "PLA",
+                            "tray_sub_brands": "Bambu PLA Basic",
+                            "tray_color": "FFFFFFFF",
+                            "tray_info_idx": "GFL05",
+                            "remain": 88,
+                            "state": 11,
+                        },
+                        {
+                            "id": 1,
+                            "tray_type": "PETG",
+                            "tray_sub_brands": "Bambu PETG HF",
+                            "tray_color": "00FF00FF",
+                            "tray_info_idx": "GFG99",
+                            "remain": 55,
+                            "state": 11,
+                        },
+                    ],
+                }
+            ],
+            "tray_exist_bits": "0",
+            "power_on_flag": True,
+        }
+
+        mqtt_client._handle_ams_data(loaded_ams)
+
+        ams_data = mqtt_client.state.raw_data["ams"]
+        assert ams_data[0]["tray"][0]["tray_type"] == "PLA"
+        assert ams_data[0]["tray"][0]["state"] == 11
+        assert ams_data[0]["tray"][1]["tray_type"] == "PETG"
+        assert ams_data[0]["tray"][1]["remain"] == 55
+
     def test_idle_printer_with_power_off_and_nonzero_bits_clears_removed_slot(self, mqtt_client):
         """Spool removal on an idle X1C must be detected even when power_on_flag=False (#1365).
 
