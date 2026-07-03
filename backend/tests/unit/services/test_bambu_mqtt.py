@@ -1328,11 +1328,11 @@ class TestApplyTrayExistBitsHelper:
         assert cleared == 0
         assert units[0]["tray"][0]["tray_type"] == "PLA"
 
-    def test_ams_lite_non_contiguous_unit_id_uses_local_tray_bits(self):
+    def test_ams_lite_non_contiguous_unit_id_uses_shifted_tray_bits(self):
         """A2L reports its AMS Lite-style unit as id=16, but tray_exist_bits
-        still addresses the module's local slots as bits 0-3. Treating id=16
-        as a regular AMS global offset would read bits 64-67 and mark every
-        loaded A2L slot empty.
+        addresses the module's local slots as bits 24-27. Treating id=16 as
+        either a regular AMS global offset (bits 64-67) or local bits 0-3
+        marks every loaded A2L slot empty.
         """
         from backend.app.services.bambu_mqtt import apply_tray_exist_bits
 
@@ -1347,9 +1347,80 @@ class TestApplyTrayExistBitsHelper:
                 ],
             }
         ]
-        cleared = apply_tray_exist_bits(units, "f", power_on_flag=True)
-        assert cleared == 0
-        assert [tray["tray_type"] for tray in units[0]["tray"]] == ["PLA", "PETG", "ABS", "TPU"]
+        # 0x7000000 = bits 24, 25, and 26 set: A2L slots 0-2 loaded, slot 3 empty.
+        cleared = apply_tray_exist_bits(units, "7000000", power_on_flag=False)
+        assert cleared == 1
+        assert [tray["tray_type"] for tray in units[0]["tray"]] == ["PLA", "PETG", "ABS", ""]
+
+    def test_a2l_nested_print_ams_payload_populates_loaded_slots(self):
+        """Regression from a live A2L/AMS Lite push_status payload.
+
+        The printer nests AMS data under print.ams and reports id=16 with
+        tray_exist_bits=7000000. The UI should receive three loaded PLA slots
+        and one empty slot, matching the physical AMS Lite.
+        """
+        from backend.app.services.bambu_mqtt import BambuMQTTClient
+
+        mqtt_client = BambuMQTTClient(
+            ip_address="192.168.1.100",
+            serial_number="TEST_A2L",
+            access_code="12345678",
+        )
+        mqtt_client._process_message(
+            {
+                "print": {
+                    "ams": {
+                        "ams": [
+                            {
+                                "id": "16",
+                                "humidity": "5",
+                                "humidity_raw": "0",
+                                "temp": "0.0",
+                                "tray": [
+                                    {
+                                        "id": "0",
+                                        "state": 3,
+                                        "remain": -1,
+                                        "tray_info_idx": "GFA00",
+                                        "tray_type": "PLA",
+                                        "tray_color": "000000FF",
+                                    },
+                                    {
+                                        "id": "1",
+                                        "state": 3,
+                                        "remain": -1,
+                                        "tray_info_idx": "GFA00",
+                                        "tray_type": "PLA",
+                                        "tray_color": "FF6A13FF",
+                                    },
+                                    {
+                                        "id": "2",
+                                        "state": 3,
+                                        "remain": -1,
+                                        "tray_info_idx": "GFA00",
+                                        "tray_type": "PLA",
+                                        "tray_color": "FFFFFFFF",
+                                    },
+                                    {"id": "3"},
+                                ],
+                            }
+                        ],
+                        "ams_exist_bits": "1000",
+                        "tray_exist_bits": "7000000",
+                        "tray_now": "1",
+                        "power_on_flag": False,
+                    },
+                    "mapping": [4097, 4098] + [65535] * 30,
+                    "gcode_state": "RUNNING",
+                }
+            }
+        )
+
+        ams = mqtt_client.state.raw_data["ams"][0]
+        assert ams["id"] == "16"
+        assert [tray.get("tray_type", "") for tray in ams["tray"]] == ["PLA", "PLA", "PLA", ""]
+        assert [tray.get("tray_color", "") for tray in ams["tray"][:3]] == ["000000FF", "FF6A13FF", "FFFFFFFF"]
+        assert ams["tray"][3]["state"] == 9
 
     def test_string_ids_handled(self):
         """Bridge cache stores ids as strings (JSON wire format)."""
