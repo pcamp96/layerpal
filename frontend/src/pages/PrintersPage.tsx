@@ -974,7 +974,6 @@ function StatusSummaryBar({ printers }: { printers: Printer[] | undefined }) {
   const { counts, nextFinish } = useMemo(() => {
     let printing = 0;
     let paused = 0;
-    let finished = 0;
     let idle = 0;
     let offline = 0;
     let loading = 0;
@@ -1012,18 +1011,18 @@ function StatusSummaryBar({ printers }: { printers: Printer[] | undefined }) {
             paused++;
             break;
           case 'FINISH':
-            finished++;
+            idle++;
             break;
           case 'FAILED':
             // FAILED is the printer's terminal gcode_state after a print stops —
             // including user cancellations, where there's no actual fault. Only
             // count it as a "problem" when an HMS error is also active; otherwise
-            // it's just a print that ended unsuccessfully and the plate needs
-            // clearing (same as FINISH from the operator's perspective).
+            // it's available for the next job from the farm dashboard's
+            // perspective, same as FINISH.
             if (knownHmsCount > 0) {
               // Already counted above
             } else {
-              finished++;
+              idle++;
             }
             break;
           default:
@@ -1034,7 +1033,7 @@ function StatusSummaryBar({ printers }: { printers: Printer[] | undefined }) {
     });
 
     return {
-      counts: { printing, paused, finished, idle, offline, loading, error, total: (printers?.length || 0) },
+      counts: { printing, paused, idle, offline, loading, error, total: (printers?.length || 0) },
       nextFinish: nextPrinterName && nextRemainingMin ? { name: nextPrinterName, remainingMin: nextRemainingMin, progress: nextProgress } : null,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1045,7 +1044,6 @@ function StatusSummaryBar({ printers }: { printers: Printer[] | undefined }) {
   const badges: { count: number; dot: string; label: string }[] = [
     { count: counts.printing, dot: 'bg-bambu-green animate-pulse', label: t('printers.status.printing').toLowerCase() },
     { count: counts.paused, dot: 'bg-status-warning', label: t('printers.status.paused', 'paused').toLowerCase() },
-    { count: counts.finished, dot: 'bg-blue-400', label: t('printers.status.finished', 'finished').toLowerCase() },
     { count: counts.idle, dot: counts.idle > 0 ? 'bg-bambu-green' : 'bg-gray-500', label: t('printers.status.available').toLowerCase() },
     { count: counts.error, dot: 'bg-status-error', label: t('printers.status.problem').toLowerCase() },
     { count: counts.offline, dot: 'bg-gray-400', label: t('printers.status.offline').toLowerCase() },
@@ -1400,13 +1398,12 @@ function NozzleTemperatureControlBox({
   );
 }
 
-const STATUS_GROUP_ORDER: string[] = ['error', 'printing', 'paused', 'finished', 'idle', 'offline'];
+const STATUS_GROUP_ORDER: string[] = ['error', 'printing', 'paused', 'idle', 'offline'];
 
 const STATUS_GROUP_META: Record<string, { labelKey: string; dot: string }> = {
   error:    { labelKey: 'printers.status.problem',   dot: 'bg-status-error' },
   printing: { labelKey: 'printers.status.printing',  dot: 'bg-bambu-green animate-pulse' },
   paused:   { labelKey: 'printers.status.paused',    dot: 'bg-status-warning' },
-  finished: { labelKey: 'printers.status.finished',  dot: 'bg-blue-400' },
   idle:     { labelKey: 'printers.status.idle',       dot: 'bg-bambu-green' },
   offline:  { labelKey: 'printers.status.offline',   dot: 'bg-gray-400' },
 };
@@ -1421,12 +1418,12 @@ function classifyPrinterStatus(
   switch (status.state) {
     case 'RUNNING': return 'printing';
     case 'PAUSE':   return 'paused';
-    case 'FINISH':  return 'finished';
+    case 'FINISH':  return 'idle';
     // FAILED without an active HMS error is the printer's terminal state after
-    // any unsuccessful end — including user-cancellations. Treat the same as
-    // FINISH for grouping/badging purposes; only escalate to "error" when an
-    // HMS code is actually attached (handled by the early-return above).
-    case 'FAILED':  return 'finished';
+    // any unsuccessful end — including user-cancellations. Treat it as
+    // available/idle for farm scheduling; only escalate to "error" when an HMS
+    // code is actually attached (handled by the early-return above).
+    case 'FAILED':  return 'idle';
     default:        return 'idle';
   }
 }
@@ -3548,7 +3545,7 @@ function PrinterCard({
             {viewMode === 'compact' ? (
               (() => {
                 const hmsErrors = status.hms_errors ? filterKnownHMSErrors(status.hms_errors) : [];
-                const hasProblem = status.state === 'FAILED' || hmsErrors.length > 0;
+                const hasProblem = hmsErrors.length > 0;
                 const compactProgress = status.state === 'RUNNING' || status.state === 'PAUSE'
                   ? Math.max(0, Math.min(100, status.progress || 0))
                   : showClearPlateButton
@@ -8289,9 +8286,8 @@ export function PrintersPage() {
         switch (statusFilter) {
           case 'printing': return status.state === 'RUNNING';
           case 'paused':   return status.state === 'PAUSE';
-          case 'finished': return status.state === 'FINISH';
-          case 'error':    return status.state === 'FAILED' || hmsErrors.length > 0;
-          case 'idle':     return status.state !== 'RUNNING' && status.state !== 'PAUSE' && status.state !== 'FINISH' && status.state !== 'FAILED' && hmsErrors.length === 0;
+          case 'error':    return hmsErrors.length > 0;
+          case 'idle':     return status.state !== 'RUNNING' && status.state !== 'PAUSE' && hmsErrors.length === 0;
           case 'offline':  return false; // Connected printers are never offline
           default:         return true;
         }
@@ -8513,7 +8509,6 @@ export function PrintersPage() {
             { value: 'printing', label: t('printers.status.printing') },
             { value: 'paused', label: t('printers.status.paused') },
             { value: 'idle', label: t('printers.status.idle') },
-            { value: 'finished', label: t('printers.status.finished') },
             { value: 'error', label: t('printers.status.error') },
             { value: 'offline', label: t('printers.status.offline') },
           ]}

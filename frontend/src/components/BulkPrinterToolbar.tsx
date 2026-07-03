@@ -17,7 +17,7 @@ import { filterKnownHMSErrors } from './HMSErrorModal';
 import type { Printer, HMSError } from '../api/client';
 
 export type BulkAction = 'stop' | 'pause' | 'resume' | 'clearPlate' | 'clearHMS';
-export type PrinterState = 'printing' | 'paused' | 'finished' | 'idle' | 'error' | 'offline';
+export type PrinterState = 'printing' | 'paused' | 'idle' | 'error' | 'offline';
 
 interface PrinterStatus {
   connected: boolean;
@@ -41,7 +41,6 @@ interface BulkPrinterToolbarProps {
 const STATE_OPTIONS: { key: PrinterState; dot: string }[] = [
   { key: 'printing', dot: 'bg-bambu-green' },
   { key: 'paused', dot: 'bg-status-warning' },
-  { key: 'finished', dot: 'bg-blue-400' },
   { key: 'idle', dot: 'bg-bambu-green' },
   { key: 'error', dot: 'bg-status-error' },
   { key: 'offline', dot: 'bg-gray-400' },
@@ -93,7 +92,7 @@ export function BulkPrinterToolbar({
   const locations = [...new Set(printers.map(p => p.location).filter((l): l is string => !!l))].sort();
 
   // Count printers per state for the state dropdown
-  const stateCounts: Record<PrinterState, number> = { printing: 0, paused: 0, finished: 0, idle: 0, error: 0, offline: 0 };
+  const stateCounts: Record<PrinterState, number> = { printing: 0, paused: 0, idle: 0, error: 0, offline: 0 };
   printers.forEach(p => {
     const status = queryClient.getQueryData<PrinterStatus>(['printerStatus', p.id]);
     if (!status || !status.connected) { stateCounts.offline++; return; }
@@ -102,11 +101,11 @@ export function BulkPrinterToolbar({
     switch (status.state) {
       case 'RUNNING': stateCounts.printing++; break;
       case 'PAUSE': stateCounts.paused++; break;
-      case 'FINISH': stateCounts.finished++; break;
-      // FAILED without an active HMS error is the post-cancel terminal state —
-      // group with FINISH. When HMS is active the error bucket is already
-      // incremented above; don't double-count.
-      case 'FAILED': if (!hasKnownHms) stateCounts.finished++; break;
+      case 'FINISH': stateCounts.idle++; break;
+      // FAILED without an active HMS error is the post-cancel terminal state,
+      // but the printer is available for the next job. When HMS is active the
+      // error bucket is already incremented above; don't double-count.
+      case 'FAILED': if (!hasKnownHms) stateCounts.idle++; break;
       default: stateCounts.idle++; break;
     }
   });
@@ -114,7 +113,6 @@ export function BulkPrinterToolbar({
   const stateLabels: Record<PrinterState, string> = {
     printing: t('printers.status.printing'),
     paused: t('printers.status.paused', 'Paused'),
-    finished: t('printers.status.finished', 'Finished'),
     idle: t('printers.status.idle'),
     error: t('printers.status.problem'),
     offline: t('printers.status.offline'),
