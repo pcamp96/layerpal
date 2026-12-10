@@ -4,6 +4,7 @@ import re
 import secrets
 import zipfile
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -42,6 +43,7 @@ from backend.app.schemas.printer import (
     NextPause,
     NozzleInfoResponse,
     NozzleRackSlot,
+    PrinterCapabilities,
     PrinterCreate,
     PrinterDiagnosticResult,
     PrinterFilesDownloadRequest,
@@ -70,6 +72,11 @@ from backend.app.services.bambu_ftp import (
     get_cached_3mf,
     get_storage_info_async,
     list_files_result_async,
+)
+from backend.app.services.flashforge_local import (
+    get_flashforge_current_thumbnail,
+    get_flashforge_gcode_thumbnail,
+    is_flashforge_model,
 )
 from backend.app.services.hms_actions import HMSAction
 from backend.app.services.pause_eta import next_pause
@@ -138,6 +145,40 @@ router = APIRouter(prefix="/printers", tags=["printers"])
 # confirming the command landed before reporting 502 to the UI. Module-level
 # so tests can monkeypatch a near-zero value instead of mocking asyncio.sleep.
 HMS_ACTION_ACK_WAIT_SECONDS = 2.5
+
+
+def _printer_capabilities(model: str | None) -> PrinterCapabilities:
+    if is_flashforge_model(model):
+        local_api_gap = "FlashForge's known LAN API does not expose this Bambu control."
+        file_gap = "FlashForge's known LAN API exposes file listing/upload, but not direct file download, delete, preview, or directory browsing."
+        return PrinterCapabilities(
+            can_chamber_light=True,
+            can_print_speed=True,
+            can_set_temperature=True,
+            can_airduct_mode=False,
+            can_bed_jog=False,
+            can_home_axes=False,
+            can_skip_objects=False,
+            can_dry_filament=False,
+            can_calibrate=False,
+            can_download_files=False,
+            can_delete_files=False,
+            can_preview_files=False,
+            can_browse_files=False,
+            unsupported_reasons={
+                "can_airduct_mode": local_api_gap,
+                "can_bed_jog": local_api_gap,
+                "can_home_axes": local_api_gap,
+                "can_skip_objects": local_api_gap,
+                "can_dry_filament": local_api_gap,
+                "can_calibrate": local_api_gap,
+                "can_download_files": file_gap,
+                "can_delete_files": file_gap,
+                "can_preview_files": file_gap,
+                "can_browse_files": file_gap,
+            },
+        )
+    return PrinterCapabilities()
 
 
 async def _caller_can_view_printer_secrets(user: User | None, db: AsyncSession) -> bool:
@@ -749,6 +790,7 @@ async def _printer_status(db: AsyncSession, printer: Printer) -> PrinterStatus:
             name=printer.name,
             connected=False,
             awaiting_plate_clear=printer_manager.is_awaiting_plate_clear(printer_id),
+            capabilities=_printer_capabilities(printer.model),
         )
 
     # Determine cover URL if there's an active print (including paused)
@@ -970,9 +1012,10 @@ async def _printer_status(db: AsyncSession, printer: Printer) -> PrinterStatus:
         ams_filament_backup=state.ams_filament_backup if state else None,
         awaiting_plate_clear=printer_manager.is_awaiting_plate_clear(printer_id),
         supports_drying=supports_drying(printer.model, state.firmware_version),
+        capabilities=_printer_capabilities(printer.model),
         supports_drying_while_printing=supports_drying_while_printing(printer.model, state.firmware_version),
         drying_screen_only=drying_screen_only(printer.model),
-        supports_chamber_heater=supports_chamber_heater(printer.model),
+        supports_chamber_heater=is_flashforge_model(printer.model) or supports_chamber_heater(printer.model),
         current_archive_id=current_archive_id,
         current_plate_id=current_plate_id,
         fila_switch=(
@@ -1281,6 +1324,23 @@ async def get_printer_cover(
     subtask_name = state.subtask_name
     if not subtask_name:
         raise HTTPException(404, f"No subtask_name in printer state (state={state.state})")
+
+    if is_flashforge_model(printer.model):
+        cache_key = (subtask_name, view or "default")
+        if printer_id in _cover_cache and cache_key in _cover_cache[printer_id]:
+            return Response(content=_cover_cache[printer_id][cache_key], media_type="image/png")
+        image = await asyncio.to_thread(
+            get_flashforge_current_thumbnail,
+            printer.ip_address,
+            printer.serial_number or "",
+            printer.access_code,
+            state.gcode_file or subtask_name,
+        )
+        if not image:
+            raise HTTPException(404, f"No cover available for '{subtask_name}'")
+        image_data, media_type = image
+        _cover_cache.setdefault(printer_id, {})[cache_key] = image_data
+        return Response(content=image_data, media_type=media_type)
 
     # Resolve the active plate. Precedence (#1166):
     #   1. The plate Bambuddy dispatched (authoritative when we sent the print)
@@ -1726,12 +1786,32 @@ async def list_printer_files(
         printer.access_code,
         path,
         printer_model=printer.model,
+        serial_number=printer.serial_number,
     )
     files = listing.files
 
     # Add full path to each file
     for f in files:
         f["path"] = f"{path.rstrip('/')}/{f['name']}" if path != "/" else f"/{f['name']}"
+        if is_flashforge_model(printer.model) and not f.get("is_directory"):
+            f["thumbnail_url"] = f"/api/v1/printers/{printer_id}/files/thumbnail?path={quote(f['path'])}"
+
+    if is_flashforge_model(printer.model):
+        capabilities = {
+            "can_download": False,
+            "can_delete": False,
+            "can_preview": False,
+            "can_browse_directories": False,
+            "unsupported_reason": "FlashForge's known LAN API exposes file listing/upload, but not direct file download, delete, preview, or directory browsing.",
+        }
+    else:
+        capabilities = {
+            "can_download": True,
+            "can_delete": True,
+            "can_preview": True,
+            "can_browse_directories": True,
+            "unsupported_reason": None,
+        }
 
     return {
         "path": path,
@@ -1740,6 +1820,7 @@ async def list_printer_files(
         "warnings": (
             [] if listing.available else ["listing_timed_out"] if listing.timed_out else ["printer_unavailable"]
         ),
+        "capabilities": capabilities,
     }
 
 
@@ -1751,6 +1832,7 @@ async def download_printer_file(
 ):
     """Download a file from the printer."""
     printer = await _load_printer_or_404(printer_id)
+    _reject_flashforge(printer, "file downloads")
 
     try:
         async with asyncio.timeout(MAX_PRINTER_ZIP_PREPARE_SECONDS):
@@ -1797,6 +1879,12 @@ async def download_printer_file(
     )
 
 
+def _reject_flashforge(printer, what: str) -> None:
+    """FlashForge's LAN API lists and uploads files but can't send them back."""
+    if is_flashforge_model(printer.model):
+        raise HTTPException(501, f"FlashForge local API does not expose {what}")
+
+
 async def _download_printer_file_bytes(printer, path: str) -> bytes:
     """Download a printer file for a preview: 404 missing, 502 failed, 504 too slow.
 
@@ -1805,6 +1893,7 @@ async def _download_printer_file_bytes(printer, path: str) -> bytes:
     plate picker asks once per plate, all at once, and each request downloaded
     the whole 3MF again (see services/printer_file_cache).
     """
+    _reject_flashforge(printer, "file downloads")
 
     async def fetch() -> bytes:
         try:
@@ -1841,6 +1930,7 @@ async def get_printer_file_gcode(
 
     printer = await _load_printer_or_404(printer_id)
 
+    _reject_flashforge(printer, "G-code downloads")
     data = await _download_printer_file_bytes(printer, path)
 
     filename = path.split("/")[-1]
@@ -1862,6 +1952,35 @@ async def get_printer_file_gcode(
     raise HTTPException(status_code=400, detail="Unsupported file type")
 
 
+@router.get("/{printer_id}/files/thumbnail")
+async def get_printer_file_thumbnail(
+    printer_id: int,
+    path: str = Query(..., description="Full path to the printer-stored file"),
+    _=RequirePermissionIfAuthEnabled(Permission.PRINTERS_FILES),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get a lightweight thumbnail for a printer-stored file when the printer exposes one."""
+    result = await db.execute(select(Printer).where(Printer.id == printer_id))
+    printer = result.scalar_one_or_none()
+    if not printer:
+        raise HTTPException(404, "Printer not found")
+
+    if not is_flashforge_model(printer.model):
+        raise HTTPException(501, "This printer does not expose generic file thumbnails")
+
+    image = await asyncio.to_thread(
+        get_flashforge_gcode_thumbnail,
+        printer.ip_address,
+        printer.serial_number or "",
+        printer.access_code,
+        path,
+    )
+    if not image:
+        raise HTTPException(404, f"No thumbnail available for: {path}")
+    image_data, media_type = image
+    return Response(content=image_data, media_type=media_type)
+
+
 @router.get("/{printer_id}/files/plates")
 async def get_printer_file_plates(
     printer_id: int,
@@ -1875,6 +1994,9 @@ async def get_printer_file_plates(
     import defusedxml.ElementTree as ET
 
     printer = await _load_printer_or_404(printer_id)
+
+    if is_flashforge_model(printer.model):
+        raise HTTPException(501, "FlashForge local API does not expose 3MF plate metadata downloads")
 
     filename = path.split("/")[-1]
     if not filename.lower().endswith(".3mf"):
@@ -2113,6 +2235,7 @@ async def get_printer_file_plate_thumbnail(
 
     printer = await _load_printer_or_404(printer_id)
 
+    _reject_flashforge(printer, "3MF plate thumbnails")
     data = await _download_printer_file_bytes(printer, path)
 
     try:
@@ -2143,6 +2266,7 @@ async def download_printer_files_as_zip(
     if not request.paths:
         raise HTTPException(400, "No files specified")
     printer = await _load_printer_or_404(printer_id)
+    _reject_flashforge(printer, "file downloads")
     normalized_paths = [path if path.startswith("/") else f"/{path}" for path in request.paths]
     normalized_sizes = {path if path.startswith("/") else f"/{path}": size for path, size in request.sizes.items()}
     try:
@@ -2268,6 +2392,7 @@ async def delete_printer_file(
 ):
     """Delete a file from the printer."""
     printer = await _load_printer_or_404(printer_id)
+    _reject_flashforge(printer, "file deletion")
 
     from backend.app.services.bambu_ftp import DeleteResult
 
@@ -2291,7 +2416,12 @@ async def get_printer_storage(
     """Get storage information from the printer."""
     printer = await _load_printer_or_404(printer_id)
 
-    storage_info = await get_storage_info_async(printer.ip_address, printer.access_code, printer_model=printer.model)
+    storage_info = await get_storage_info_async(
+        printer.ip_address,
+        printer.access_code,
+        printer_model=printer.model,
+        serial_number=printer.serial_number,
+    )
 
     return storage_info or {"used_bytes": None, "free_bytes": None}
 
@@ -2408,6 +2538,8 @@ async def start_drying(
     printer = result.scalar_one_or_none()
     if not printer:
         raise HTTPException(404, "Printer not found")
+    if is_flashforge_model(printer.model):
+        raise HTTPException(501, "FlashForge local API does not expose filament drying control")
 
     # Server-side guard: reject if this model/firmware doesn't support drying
     live_state = printer_manager.get_status(printer_id)
@@ -2456,6 +2588,8 @@ async def stop_drying(
     printer = result.scalar_one_or_none()
     if not printer:
         raise HTTPException(404, "Printer not found")
+    if is_flashforge_model(printer.model):
+        raise HTTPException(501, "FlashForge local API does not expose filament drying control")
 
     # Screen-only models ignore stop just as they ignore start — a cycle running on a
     # P1S was started at the printer and has to be ended there too (#2533).
@@ -2505,6 +2639,8 @@ async def set_print_option(
     printer = result.scalar_one_or_none()
     if not printer:
         raise HTTPException(404, "Printer not found")
+    if is_flashforge_model(printer.model):
+        raise HTTPException(501, "FlashForge local API does not expose AI print option control")
 
     client = printer_manager.get_client(printer_id)
     if not client or not client.state.connected:
@@ -2644,6 +2780,8 @@ async def start_calibration(
     printer = result.scalar_one_or_none()
     if not printer:
         raise HTTPException(404, "Printer not found")
+    if is_flashforge_model(printer.model):
+        raise HTTPException(501, "FlashForge local API does not expose calibration control")
 
     client = printer_manager.get_client(printer_id)
     if not client or not client.state.connected:
@@ -3691,7 +3829,7 @@ async def stop_print(
     if not printer:
         raise HTTPException(404, "Printer not found")
 
-    client = printer_manager.get_client(printer_id)
+    client = printer_manager.get_driver(printer_id)
     if not client:
         raise HTTPException(400, "Printer not connected")
 
@@ -3772,7 +3910,7 @@ async def pause_print(
     if not printer:
         raise HTTPException(404, "Printer not found")
 
-    client = printer_manager.get_client(printer_id)
+    client = printer_manager.get_driver(printer_id)
     if not client:
         raise HTTPException(400, "Printer not connected")
 
@@ -3795,7 +3933,7 @@ async def resume_print(
     if not printer:
         raise HTTPException(404, "Printer not found")
 
-    client = printer_manager.get_client(printer_id)
+    client = printer_manager.get_driver(printer_id)
     if not client:
         raise HTTPException(400, "Printer not connected")
 
@@ -3819,7 +3957,7 @@ async def set_print_speed(
     if not printer:
         raise HTTPException(404, "Printer not found")
 
-    client = printer_manager.get_client(printer_id)
+    client = printer_manager.get_driver(printer_id)
     if not client:
         raise HTTPException(400, "Printer not connected")
 
@@ -3845,11 +3983,16 @@ async def set_nozzle_temperature(
     if not printer:
         raise HTTPException(404, "Printer not found")
 
-    client = printer_manager.get_client(printer_id)
-    if not client:
-        raise HTTPException(400, "Printer not connected")
-
-    success = client.set_nozzle_temperature(target, nozzle)
+    if is_flashforge_model(printer.model):
+        ff_client = printer_manager.get_flashforge_client(printer_id)
+        if not ff_client:
+            raise HTTPException(400, "Printer not connected")
+        success = ff_client.set_temperature("nozzle", target)
+    else:
+        client = printer_manager.get_client(printer_id)
+        if not client:
+            raise HTTPException(400, "Printer not connected")
+        success = client.set_nozzle_temperature(target, nozzle)
     if not success:
         raise HTTPException(500, "Failed to set nozzle temperature")
 
@@ -3869,11 +4012,16 @@ async def set_bed_temperature(
     if not printer:
         raise HTTPException(404, "Printer not found")
 
-    client = printer_manager.get_client(printer_id)
-    if not client:
-        raise HTTPException(400, "Printer not connected")
-
-    success = client.set_bed_temperature(target)
+    if is_flashforge_model(printer.model):
+        ff_client = printer_manager.get_flashforge_client(printer_id)
+        if not ff_client:
+            raise HTTPException(400, "Printer not connected")
+        success = ff_client.set_temperature("bed", target)
+    else:
+        client = printer_manager.get_client(printer_id)
+        if not client:
+            raise HTTPException(400, "Printer not connected")
+        success = client.set_bed_temperature(target)
     if not success:
         raise HTTPException(500, "Failed to set bed temperature")
 
@@ -3904,14 +4052,19 @@ async def set_chamber_temperature(
     if not printer:
         raise HTTPException(404, "Printer not found")
 
-    if not supports_chamber_heater(printer.model):
+    if not is_flashforge_model(printer.model) and not supports_chamber_heater(printer.model):
         raise HTTPException(400, f"Model {printer.model or 'unknown'} does not have an active chamber heater")
 
-    client = printer_manager.get_client(printer_id)
-    if not client:
-        raise HTTPException(400, "Printer not connected")
-
-    success = client.set_chamber_temperature(target)
+    if is_flashforge_model(printer.model):
+        ff_client = printer_manager.get_flashforge_client(printer_id)
+        if not ff_client:
+            raise HTTPException(400, "Printer not connected")
+        success = ff_client.set_temperature("chamber", target)
+    else:
+        client = printer_manager.get_client(printer_id)
+        if not client:
+            raise HTTPException(400, "Printer not connected")
+        success = client.set_chamber_temperature(target)
     if not success:
         raise HTTPException(500, "Failed to set chamber temperature")
 
@@ -4027,6 +4180,8 @@ async def set_airduct_mode(
     printer = result.scalar_one_or_none()
     if not printer:
         raise HTTPException(404, "Printer not found")
+    if is_flashforge_model(printer.model):
+        raise HTTPException(501, "FlashForge local API does not expose airduct mode control")
 
     client = printer_manager.get_client(printer_id)
     if not client:
@@ -4052,7 +4207,7 @@ async def set_chamber_light(
     if not printer:
         raise HTTPException(404, "Printer not found")
 
-    client = printer_manager.get_client(printer_id)
+    client = printer_manager.get_driver(printer_id)
     if not client:
         raise HTTPException(400, "Printer not connected")
 
@@ -4061,8 +4216,56 @@ async def set_chamber_light(
         raise HTTPException(500, "Failed to control chamber light")
     # The light is the user's now; the camera must not switch it off (#1655).
     camera_light_service.hand_back(printer_id)
+    if hasattr(client, "state") and client.state:
+        client.state.chamber_light = on
 
     return {"success": True, "message": f"Chamber light {'on' if on else 'off'}"}
+
+
+@router.post("/{printer_id}/temperature")
+async def set_temperature(
+    printer_id: int,
+    heater: str = Query(..., description="Heater to control: nozzle, bed, or chamber"),
+    target: int = Query(..., description="Target temperature in °C. Use 0 to turn the heater off."),
+    _=RequirePermissionIfAuthEnabled(Permission.PRINTERS_CONTROL),
+    db: AsyncSession = Depends(get_db),
+):
+    """Set a heater target temperature on printers with a supported local API."""
+    heater = heater.lower()
+    limits = {
+        "nozzle": (0, 280),
+        "bed": (0, 120),
+        "chamber": (0, 70),
+    }
+    if heater not in limits:
+        raise HTTPException(400, "heater must be 'nozzle', 'bed', or 'chamber'")
+    min_temp, max_temp = limits[heater]
+    if target < min_temp or target > max_temp:
+        raise HTTPException(400, f"{heater} target must be between {min_temp}°C and {max_temp}°C")
+
+    result = await db.execute(select(Printer).where(Printer.id == printer_id))
+    printer = result.scalar_one_or_none()
+    if not printer:
+        raise HTTPException(404, "Printer not found")
+    if not is_flashforge_model(printer.model):
+        raise HTTPException(501, "Temperature control is only implemented for FlashForge local API printers")
+
+    client = printer_manager.get_flashforge_client(printer_id)
+    if not client:
+        raise HTTPException(400, "Printer not connected")
+
+    success = client.set_temperature(heater, target)
+    if not success:
+        raise HTTPException(500, f"Failed to set {heater} temperature")
+    if hasattr(client, "state") and client.state:
+        temps = dict(client.state.temperatures or {})
+        target_key = f"{heater}_target"
+        temps[target_key] = target
+        current = temps.get(heater, 0)
+        temps[f"{heater}_heating"] = target > current + 1
+        client.state.temperatures = temps
+
+    return {"success": True, "message": f"{heater.title()} target set to {target}°C"}
 
 
 @router.post("/{printer_id}/bed-jog")
@@ -4137,6 +4340,8 @@ async def bed_jog(
     printer = result.scalar_one_or_none()
     if not printer:
         raise HTTPException(404, "Printer not found")
+    if is_flashforge_model(printer.model):
+        raise HTTPException(501, "FlashForge local API does not expose Z jog control")
 
     client = printer_manager.get_client(printer_id)
     if not client:
@@ -4255,6 +4460,8 @@ async def home_axes(
     printer = result.scalar_one_or_none()
     if not printer:
         raise HTTPException(404, "Printer not found")
+    if is_flashforge_model(printer.model):
+        raise HTTPException(501, "FlashForge local API does not expose homing control")
 
     client = printer_manager.get_client(printer_id)
     if not client:
@@ -4278,7 +4485,7 @@ async def clear_hms_errors(
     if not printer:
         raise HTTPException(404, "Printer not found")
 
-    client = printer_manager.get_client(printer_id)
+    client = printer_manager.get_driver(printer_id)
     if not client:
         raise HTTPException(400, "Printer not connected")
 
@@ -4309,6 +4516,8 @@ async def get_printable_objects(
         printer = (await db.execute(select(Printer).where(Printer.id == printer_id))).scalar_one_or_none()
     if not printer:
         raise HTTPException(404, "Printer not found")
+    if is_flashforge_model(printer.model):
+        raise HTTPException(501, "FlashForge local API does not expose object skipping")
 
     client = printer_manager.get_client(printer_id)
     if not client:
@@ -4457,6 +4666,8 @@ async def skip_objects(
     printer = result.scalar_one_or_none()
     if not printer:
         raise HTTPException(404, "Printer not found")
+    if is_flashforge_model(printer.model):
+        raise HTTPException(501, "FlashForge local API does not expose object skipping")
 
     client = printer_manager.get_client(printer_id)
     if not client:

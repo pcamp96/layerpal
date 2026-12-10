@@ -1,12 +1,12 @@
 name: Publish Docker image
 
 # LayerPal's server image: ghcr.io/<owner>/layerpal. `latest` follows the
-# default branch (multivendor/main); every build also gets a branch tag and a
+# default branch (main); every build also gets a branch tag and a
 # sha- tag. Run it by hand on any branch to get a test image for that branch.
 
 on:
   push:
-    branches: [multivendor/main]
+    branches: [main]
     tags:
       - "v*"
   workflow_dispatch:

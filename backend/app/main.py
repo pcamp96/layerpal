@@ -130,6 +130,7 @@ from backend.app.services.bambu_ftp import (
 )
 from backend.app.services.bambu_mqtt import PrinterState
 from backend.app.services.camera_light import camera_light
+from backend.app.services.chamber_light_auto_off import chamber_light_auto_off_service
 from backend.app.services.energy_plug import energy_plug_candidates, select_energy_reading
 from backend.app.services.github_backup import github_backup_service
 from backend.app.services.ha_sensor_manager import ha_sensor_manager
@@ -462,6 +463,13 @@ _active_prints: dict[tuple[int, str], int] = {}
 # bank and the others are not — so the consumer can't tell them apart and
 # must not rotate again.
 _stage22_finish_frames: dict[int, bytes] = {}
+
+# Archive IDs that already emitted a terminal completion/stopped notification
+# during this process lifetime. Duplicate MQTT/reconcile callbacks can race at
+# end-of-print; this prevents a single print from notifying as both stopped and
+# completed while keeping the archive row as the source of truth.
+_terminal_notification_archive_ids: set[int] = set()
+_terminal_notification_lock = asyncio.Lock()
 
 # #1790: per-printer producer-done event. Set by `on_finish_photo_moment` in its
 # `finally` block (whether it captured a frame or not). The consumer in
@@ -2570,6 +2578,11 @@ async def on_printer_status_change(printer_id: int, state: PrinterState):
             )
     except Exception:
         pass  # Don't fail status callback if MQTT fails
+
+    try:
+        await chamber_light_auto_off_service.handle_status_change(printer_id, state)
+    except Exception as e:
+        logging.getLogger(__name__).warning("Chamber light error flash check failed: %s", e)
 
     if _last_status_broadcast.get(printer_id) == status_key:
         return  # No change, skip WebSocket broadcast
@@ -10532,7 +10545,12 @@ async def _close_out_print(printer_id: int, data: dict):
         try:
             logger.info("[PHOTO-BG] Starting finish photo capture for archive %s", archive_id)
 
-            from backend.app.api.routes.camera import _active_chamber_streams, _active_streams, get_buffered_frame
+            from backend.app.api.routes.camera import (
+                _active_chamber_streams,
+                _active_streams,
+                get_buffered_frame,
+                get_recent_buffered_frame,
+            )
 
             # Read phase: settings + printer + archive in a short session, released
             # BEFORE the capture pipeline below. The capture (timelapse last-frame,
@@ -10705,11 +10723,18 @@ async def _close_out_print(printer_id: int, data: dict):
                         active_chamber_for_printer = [
                             k for k in _active_chamber_streams if k.startswith(f"{printer_id}-")
                         ]
-                        buffered_frame = get_buffered_frame(printer_id)
+                        buffered_frame = (
+                            get_buffered_frame(printer_id)
+                            if (active_for_printer or active_chamber_for_printer)
+                            else None
+                        )
+                        # A viewer that just left still leaves a good frame; a
+                        # fresh connection right at print end is flaky on P/A.
+                        buffered_frame = buffered_frame or get_recent_buffered_frame(printer_id)
 
-                        if (active_for_printer or active_chamber_for_printer) and buffered_frame:
-                            # Use frame from active stream
-                            logger.info("[PHOTO-BG] Using buffered frame from active stream")
+                        if buffered_frame:
+                            # Use frame from active or just-ended stream
+                            logger.info("[PHOTO-BG] Using buffered/recent camera frame")
                             buffered_frame = _apply_camera_rotation(buffered_frame, printer, logger)
                             photos_dir = archive_dir / "photos"
                             photos_dir.mkdir(parents=True, exist_ok=True)
@@ -10829,6 +10854,7 @@ async def _close_out_print(printer_id: int, data: dict):
                 printer_name = printer.name if printer else f"Printer {printer_id}"
 
                 archive_data = None
+                effective_print_status = print_status
                 if archive_id:
                     from backend.app.models.print_log import PrintLogEntry
 
@@ -10840,6 +10866,16 @@ async def _close_out_print(printer_id: int, data: dict):
                     run_started = run.started_at if run is not None else archive.started_at if archive else None
                     run_completed = run.completed_at if run is not None else archive.completed_at if archive else None
                     if archive:
+                        if archive.status in ("completed", "failed", "aborted", "cancelled"):
+                            if archive.status != print_status:
+                                logger.info(
+                                    "[NOTIFY-BG] Archive %s terminal status %s overrides stale callback status %s",
+                                    archive_id,
+                                    archive.status,
+                                    print_status,
+                                )
+                            effective_print_status = archive.status
+
                         # Actual elapsed time from started_at/completed_at when both are
                         # populated (every terminal status sets completed_at after #1198).
                         # Falls back to None so the notification path can decide whether to
@@ -10916,9 +10952,20 @@ async def _close_out_print(printer_id: int, data: dict):
                             if photo_bytes:
                                 archive_data["image_data"] = photo_bytes
 
+                if archive_id and effective_print_status in ("completed", "failed", "aborted", "cancelled"):
+                    async with _terminal_notification_lock:
+                        if archive_id in _terminal_notification_archive_ids:
+                            logger.info(
+                                "[NOTIFY-BG] Skipping duplicate terminal notification for archive %s (status=%s)",
+                                archive_id,
+                                effective_print_status,
+                            )
+                            return
+                        _terminal_notification_archive_ids.add(archive_id)
+
                 if not await _kill_switch_notification_already_sent(kill_switch_notification_task):
                     await notification_service.on_print_complete(
-                        printer_id, printer_name, print_status, data, db, archive_data=archive_data
+                        printer_id, printer_name, effective_print_status, data, db, archive_data=archive_data
                     )
                 else:
                     logger.info("[NOTIFY-BG] Skipped duplicate kill-switch provider notification")
@@ -10936,7 +10983,7 @@ async def _close_out_print(printer_id: int, data: dict):
                     created_by_id = archive_data.get("created_by_id")
                     raw_filename = data.get("subtask_name") or data.get("filename", "Unknown")
                     await _dispatch_user_print_email(
-                        print_status,
+                        effective_print_status,
                         created_by_id,
                         printer_name,
                         raw_filename,
@@ -12697,6 +12744,9 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logging.warning("Telegram reaction poller did not start: %s", e)
 
+    # Start the chamber light auto-off scheduler
+    chamber_light_auto_off_service.start()
+
     # Start the GitHub backup scheduler
     await github_backup_service.start_scheduler()
 
@@ -12785,6 +12835,7 @@ async def lifespan(app: FastAPI):
     await notify_live_activities.close()
     await notify_widgets.close()
     await telegram_reaction_poller.aclose()
+    chamber_light_auto_off_service.stop()
     github_backup_service.stop_scheduler()
     local_backup_service.stop_scheduler()
     library_trash_service.stop_scheduler()

@@ -1769,6 +1769,17 @@ async def download_file_async(
             for the twenty minutes it legitimately takes.
     """
     loop = asyncio.get_event_loop()
+
+    from backend.app.services.flashforge_local import is_flashforge_model
+
+    if is_flashforge_model(printer_model):
+        logger.info(
+            "FlashForge file download is not supported by the known local API for %s (%s)",
+            ip_address,
+            remote_path,
+        )
+        return False
+
     is_a1 = printer_model in BambuFTPClient.A1_MODELS if printer_model else False
 
     # Per-attempt completion state: asyncio.wait_for cannot cancel
@@ -1995,6 +2006,12 @@ async def download_file_try_paths_async(
     done = threading.Event()
     reported: dict = {}
 
+    from backend.app.services.flashforge_local import is_flashforge_model
+
+    if is_flashforge_model(printer_model):
+        logger.info("FlashForge multi-path file download is not supported for %s", ip_address)
+        return None
+
     def _download():
         try:
             client = BambuFTPClient(ip_address, access_code, timeout=socket_timeout, printer_model=printer_model)
@@ -2111,6 +2128,7 @@ async def upload_file_async(
     printer_model: str | None = None,
     respect_handshake_cooloff: bool = True,
     failure: FtpFailureReport | None = None,
+    serial_number: str | None = None,
 ) -> bool:
     """Async wrapper for uploading a file with timeout and progress callback.
 
@@ -2136,8 +2154,32 @@ async def upload_file_async(
             Passed through ``with_ftp_retry`` unchanged, so it ends up holding
             the last attempt's reason -- which is the one that decided the
             outcome.
+        serial_number: Printer serial number for FlashForge local HTTP uploads
     """
     loop = asyncio.get_event_loop()
+
+    from backend.app.services.flashforge_local import is_flashforge_model, upload_flashforge_file
+
+    if is_flashforge_model(printer_model):
+        try:
+            return await asyncio.wait_for(
+                loop.run_in_executor(
+                    None,
+                    lambda: upload_flashforge_file(
+                        ip_address,
+                        serial_number or "",
+                        access_code,
+                        local_path,
+                        remote_path,
+                        progress_callback=progress_callback,
+                    ),
+                ),
+                timeout=timeout,
+            )
+        except TimeoutError:
+            logger.warning("FlashForge upload timed out after %ss for %s", timeout, remote_path)
+            return False
+
     is_a1 = printer_model in BambuFTPClient.A1_MODELS if printer_model else False
     deadline = _upload_deadline(local_path) if timeout is None else timeout
 
@@ -2267,6 +2309,7 @@ async def list_files_async(
     timeout: float = 30.0,
     socket_timeout: float | None = None,
     printer_model: str | None = None,
+    serial_number: str | None = None,
 ) -> list[dict]:
     """Async wrapper for listing files with timeout.
 
@@ -2275,6 +2318,21 @@ async def list_files_async(
         printer_model: Printer model for A1-specific workarounds
     """
     loop = asyncio.get_event_loop()
+
+    from backend.app.services.flashforge_local import is_flashforge_model, list_flashforge_files
+
+    if is_flashforge_model(printer_model):
+        try:
+            return await asyncio.wait_for(
+                loop.run_in_executor(
+                    None,
+                    lambda: list_flashforge_files(ip_address, serial_number or "", access_code, path),
+                ),
+                timeout=timeout,
+            )
+        except TimeoutError:
+            logger.warning("FlashForge list_files timed out after %ss for %s", timeout, path)
+            return []
 
     def _list():
         client = BambuFTPClient(ip_address, access_code, timeout=socket_timeout, printer_model=printer_model)
@@ -2303,10 +2361,28 @@ async def list_files_result_async(
     timeout: float = 30.0,
     socket_timeout: float | None = None,
     printer_model: str | None = None,
+    serial_number: str | None = None,
 ) -> FileListResult:
     """List a directory without collapsing transport failure into empty."""
 
+    from backend.app.services.flashforge_local import is_flashforge_model, list_flashforge_files
+
     loop = asyncio.get_event_loop()
+    if is_flashforge_model(printer_model):
+        # FlashForge has no folders and no FTP: one flat list over its HTTP API.
+        try:
+            files = await asyncio.wait_for(
+                loop.run_in_executor(
+                    None,
+                    lambda: list_flashforge_files(ip_address, serial_number or "", access_code, path),
+                ),
+                timeout=timeout,
+            )
+        except TimeoutError:
+            logger.warning("FlashForge list_files timed out after %ss for %s", timeout, path)
+            return FileListResult(files=[], available=False, timed_out=True)
+        return FileListResult(files=files, available=True)
+
     key = (ip_address, access_code, path)
     running = _inflight_listings.get(key)
     if running is None or running[0].done():
@@ -2409,6 +2485,7 @@ async def delete_file_async(
     printer_model: str | None = None,
     timeout: float = 60.0,
     respect_handshake_cooloff: bool = True,
+    serial_number: str | None = None,
 ) -> DeleteResult:
     """Async wrapper for deleting a file.
 
@@ -2427,6 +2504,16 @@ async def delete_file_async(
             the cool-off the upload then spent all four attempts against.
     """
     loop = asyncio.get_event_loop()
+
+    from backend.app.services.flashforge_local import is_flashforge_model
+
+    if is_flashforge_model(printer_model):
+        logger.info(
+            "FlashForge file deletion is not supported by the known local API for %s (%s)",
+            ip_address,
+            remote_path,
+        )
+        return DeleteResult.FAILED
 
     def _delete() -> DeleteResult:
         client = BambuFTPClient(
@@ -2460,6 +2547,7 @@ async def download_file_bytes_async(
     expected_size: int | None = None,
     report_missing: bool = False,
     max_total_timeout: float = _DOWNLOAD_MAX_TIMEOUT,
+    serial_number: str | None = None,
 ) -> bytes | None:
     """Async wrapper for downloading file as bytes.
 
@@ -2496,6 +2584,16 @@ async def download_file_bytes_async(
     cancel = threading.Event()
     reported: dict[str, int] = {}
     sized = bool(expected_size and expected_size > 0)
+
+    from backend.app.services.flashforge_local import is_flashforge_model
+
+    if is_flashforge_model(printer_model):
+        logger.info(
+            "FlashForge file download is not supported by the known local API for %s (%s)",
+            ip_address,
+            remote_path,
+        )
+        return None
 
     def _download():
         if cancel.is_set():
@@ -2688,6 +2786,7 @@ async def get_storage_info_async(
     socket_timeout: float | None = None,
     printer_model: str | None = None,
     timeout: float = 60.0,
+    serial_number: str | None = None,
 ) -> dict | None:
     """Async wrapper for getting storage info.
 
@@ -2698,6 +2797,21 @@ async def get_storage_info_async(
             the caller (and any DB connection it holds) indefinitely (#2572).
     """
     loop = asyncio.get_event_loop()
+
+    from backend.app.services.flashforge_local import get_flashforge_storage_info, is_flashforge_model
+
+    if is_flashforge_model(printer_model):
+        try:
+            return await asyncio.wait_for(
+                loop.run_in_executor(
+                    None,
+                    lambda: get_flashforge_storage_info(ip_address, serial_number or "", access_code),
+                ),
+                timeout=10,
+            )
+        except TimeoutError:
+            logger.warning("FlashForge storage info timed out for %s", ip_address)
+            return None
 
     def _get_storage():
         client = BambuFTPClient(ip_address, access_code, timeout=socket_timeout, printer_model=printer_model)

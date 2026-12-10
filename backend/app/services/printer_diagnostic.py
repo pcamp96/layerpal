@@ -1,4 +1,4 @@
-"""Connection diagnostic for Bambu printers.
+"""Connection diagnostic for local-network printers.
 
 Runs the checks a maintainer performs by hand when triaging a
 "printer won't connect / won't print" report — port reachability, LAN
@@ -26,6 +26,11 @@ from backend.app.services.bambu_ftp import find_remote_file_async
 from backend.app.services.bambu_mqtt import CONNECT_ERROR_AUTH_REJECTED
 from backend.app.services.camera import get_camera_port
 from backend.app.services.discovery import OCI_RUNTIMES, detect_container_runtime
+from backend.app.services.flashforge_local import (
+    DEFAULT_FLASHFORGE_PORT,
+    is_flashforge_model,
+    probe_flashforge_connection,
+)
 from backend.app.services.ftp_profiles import get_ftp_profile
 from backend.app.services.network_utils import find_local_ipv4_network
 from backend.app.services.print_storage import (
@@ -43,6 +48,7 @@ logger = logging.getLogger(__name__)
 PORT_MQTT = 8883  # MQTT over TLS — control + status. Connection-critical.
 PORT_FTPS = 990  # FTPS — file upload; required to send prints.
 PORT_RTSPS = 322  # RTSPS — camera stream; optional.
+PORT_FLASHFORGE_CAMERA = 8080  # MJPEG snapshot/stream; optional.
 PORT_CHAMBER_IMAGE = 6000  # Chamber image protocol — A1/P1 camera stream; optional.
 
 _PORT_PROBE_TIMEOUT = 3.0
@@ -466,6 +472,127 @@ def _interpreter_is_signed() -> bool | None:
     return None
 
 
+async def _append_environment_checks(
+    checks: list[DiagnosticCheck], ip_address: str, progress: dict | None = None
+) -> str | None:
+    """Container network mode and subnet checks, shared by every printer brand."""
+    if progress is None:
+        progress = {}
+    # --- Container network mode ---
+    progress["stage"] = "network_mode"
+    # Not Docker-only: Podman runs Bambuddy in exactly the same two shapes and
+    # its users were told "Not running in Docker", which reads as "you are on
+    # bare metal" and sent them looking for the problem somewhere else (#3092).
+    runtime = detect_container_runtime()
+    network_mode: str | None = None
+    if runtime is None:
+        checks.append(DiagnosticCheck(id="network_mode", status="skip"))
+    elif runtime not in OCI_RUNTIMES:
+        # An LXC/LXD system container is bridged onto the LAN like a small VM.
+        # There is no network mode to recommend, so don't imply there is one.
+        checks.append(
+            DiagnosticCheck(id="network_mode", status="skip", params={"reason": "system_container", "runtime": runtime})
+        )
+    else:
+        # Off the loop: the link kinds come from `ip -d link show`.
+        network_mode = await asyncio.to_thread(_detect_container_network_mode, runtime)
+        if network_mode is None:
+            checks.append(
+                DiagnosticCheck(id="network_mode", status="skip", params={"reason": "unknown", "runtime": runtime})
+            )
+        else:
+            # macvlan and ipvlan L2 sit on the LAN with their own address, so
+            # discovery and the Virtual Printer work there. ipvlan L3 routes
+            # instead: no broadcast or multicast, so SSDP discovery can't.
+            params: dict = {"mode": network_mode, "runtime": runtime}
+            if network_mode in ("macvlan", "ipvlan", "ipvlan_l3"):
+                params["reason"] = network_mode
+            checks.append(
+                DiagnosticCheck(
+                    id="network_mode",
+                    status="pass" if network_mode in ("host", "macvlan", "ipvlan") else "warn",
+                    params=params,
+                )
+            )
+
+    # --- Subnet match ---
+    progress["stage"] = "subnet"
+    # Skipped in bridge mode: the container IP is the bridge IP, not the host's,
+    # so the comparison is meaningless and the network_mode check already covers it.
+    if network_mode == "bridge":
+        checks.append(DiagnosticCheck(id="subnet", status="skip"))
+    else:
+        host_ip = _host_source_ip(ip_address)
+        # Off the loop: resolving the prefix shells out to `ip -j addr show`.
+        same = await asyncio.to_thread(_same_subnet, ip_address, host_ip) if host_ip else None
+        if same is None:
+            checks.append(DiagnosticCheck(id="subnet", status="skip"))
+        else:
+            checks.append(
+                DiagnosticCheck(
+                    id="subnet",
+                    status="pass" if same else "warn",
+                    params={"printer_ip": ip_address, "host_ip": host_ip},
+                )
+            )
+    return network_mode
+
+
+async def _run_flashforge_diagnostic(ip_address: str, printer: Printer) -> PrinterDiagnosticResult:
+    """Run FlashForge-specific connection checks for a saved printer."""
+    checks: list[DiagnosticCheck] = []
+
+    api_ok, camera_ok = await asyncio.gather(
+        _check_port(ip_address, DEFAULT_FLASHFORGE_PORT),
+        _check_port(ip_address, PORT_FLASHFORGE_CAMERA),
+    )
+    checks.append(DiagnosticCheck(id="port_flashforge_api", status="pass" if api_ok else "fail"))
+    checks.append(DiagnosticCheck(id="port_flashforge_camera", status="pass" if camera_ok else "warn"))
+
+    await _append_environment_checks(checks, ip_address)
+
+    serial_number = getattr(printer, "serial_number", None)
+    access_code = getattr(printer, "access_code", None)
+    if not api_ok:
+        checks.append(DiagnosticCheck(id="flashforge_auth", status="skip"))
+    elif serial_number and access_code:
+        try:
+            result = await probe_flashforge_connection(
+                ip_address,
+                serial_number,
+                access_code,
+            )
+            checks.append(DiagnosticCheck(id="flashforge_auth", status="pass" if result.get("success") else "fail"))
+        except Exception:
+            logger.debug("FlashForge probe failed during diagnostic", exc_info=True)
+            checks.append(DiagnosticCheck(id="flashforge_auth", status="fail"))
+    else:
+        checks.append(DiagnosticCheck(id="flashforge_auth", status="fail"))
+
+    state = printer_manager.get_status(printer.id)
+    if state is None:
+        checks.append(DiagnosticCheck(id="flashforge_polling", status="skip"))
+    elif getattr(state, "connected", False):
+        checks.append(DiagnosticCheck(id="flashforge_polling", status="pass"))
+    else:
+        checks.append(DiagnosticCheck(id="flashforge_polling", status="fail"))
+
+    statuses = {c.status for c in checks}
+    if "fail" in statuses:
+        overall = "problems"
+    elif "warn" in statuses:
+        overall = "warnings"
+    else:
+        overall = "ok"
+
+    return PrinterDiagnosticResult(
+        printer_id=printer.id,
+        ip_address=ip_address,
+        overall=overall,
+        checks=checks,
+    )
+
+
 async def run_connection_diagnostic(
     ip_address: str,
     *,
@@ -490,6 +617,9 @@ async def run_connection_diagnostic(
     this is how it can still say which step hung and keep what finished --
     a bare "timed out" for every printer is all #3164's bundle could show.
     """
+    if printer is not None and is_flashforge_model(getattr(printer, "model", None)):
+        return await _run_flashforge_diagnostic(ip_address, printer)
+
     checks: list[DiagnosticCheck] = []
     if progress is None:
         progress = {}
@@ -556,63 +686,7 @@ async def run_connection_diagnostic(
                 # unlike the unsigned case, so point there instead.
                 checks.append(DiagnosticCheck(id="macos_local_network", status="warn", params={"reason": "permission"}))
 
-    # --- Container network mode ---
-    progress["stage"] = "network_mode"
-    # Not Docker-only: Podman runs Bambuddy in exactly the same two shapes and
-    # its users were told "Not running in Docker", which reads as "you are on
-    # bare metal" and sent them looking for the problem somewhere else (#3092).
-    runtime = detect_container_runtime()
-    network_mode: str | None = None
-    if runtime is None:
-        checks.append(DiagnosticCheck(id="network_mode", status="skip"))
-    elif runtime not in OCI_RUNTIMES:
-        # An LXC/LXD system container is bridged onto the LAN like a small VM.
-        # There is no network mode to recommend, so don't imply there is one.
-        checks.append(
-            DiagnosticCheck(id="network_mode", status="skip", params={"reason": "system_container", "runtime": runtime})
-        )
-    else:
-        # Off the loop: the link kinds come from `ip -d link show`.
-        network_mode = await asyncio.to_thread(_detect_container_network_mode, runtime)
-        if network_mode is None:
-            checks.append(
-                DiagnosticCheck(id="network_mode", status="skip", params={"reason": "unknown", "runtime": runtime})
-            )
-        else:
-            # macvlan and ipvlan L2 sit on the LAN with their own address, so
-            # discovery and the Virtual Printer work there. ipvlan L3 routes
-            # instead: no broadcast or multicast, so SSDP discovery can't.
-            params: dict = {"mode": network_mode, "runtime": runtime}
-            if network_mode in ("macvlan", "ipvlan", "ipvlan_l3"):
-                params["reason"] = network_mode
-            checks.append(
-                DiagnosticCheck(
-                    id="network_mode",
-                    status="pass" if network_mode in ("host", "macvlan", "ipvlan") else "warn",
-                    params=params,
-                )
-            )
-
-    # --- Subnet match ---
-    progress["stage"] = "subnet"
-    # Skipped in bridge mode: the container IP is the bridge IP, not the host's,
-    # so the comparison is meaningless and the network_mode check already covers it.
-    if network_mode == "bridge":
-        checks.append(DiagnosticCheck(id="subnet", status="skip"))
-    else:
-        host_ip = _host_source_ip(ip_address)
-        # Off the loop: resolving the prefix shells out to `ip -j addr show`.
-        same = await asyncio.to_thread(_same_subnet, ip_address, host_ip) if host_ip else None
-        if same is None:
-            checks.append(DiagnosticCheck(id="subnet", status="skip"))
-        else:
-            checks.append(
-                DiagnosticCheck(
-                    id="subnet",
-                    status="pass" if same else "warn",
-                    params={"printer_ip": ip_address, "host_ip": host_ip},
-                )
-            )
+    await _append_environment_checks(checks, ip_address, progress)
 
     # --- External storage (printer-side "Store sent files on external storage") ---
     progress["stage"] = "external_storage"

@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from backend.app.schemas.printer import PrinterCreate
 from backend.app.services.bambu_mqtt import BambuMQTTClient, PrinterState
+from backend.app.services.flashforge_local import FlashForgeLocalClient
 from backend.app.services.printer_drivers import (
     DEFAULT_VENDOR,
     ConnectionSettings,
@@ -64,6 +65,16 @@ class FakeDriver:
         return True
 
     def resume_print(self) -> bool:
+        return True
+
+    def set_chamber_light(self, on: bool) -> bool:
+        self.calls.append(f"light:{on}")
+        return True
+
+    def set_print_speed(self, mode: int) -> bool:
+        return True
+
+    def clear_hms_errors(self) -> bool:
         return True
 
     def mark_power_off(self) -> bool:
@@ -258,3 +269,64 @@ class TestPrinterCreateVendor:
     def test_rejects_unknown_vendor(self):
         with pytest.raises(ValidationError, match="Unknown printer vendor"):
             PrinterCreate(**self.BASE, vendor="nosuchbrand")
+
+    def test_a_flashforge_model_without_a_brand_is_flashforge(self):
+        """Older clients send only the model; the brand follows from it."""
+        assert PrinterCreate(**self.BASE, model="FlashForge Creator 5 Pro").vendor == "flashforge"
+
+    def test_an_explicit_brand_is_kept(self):
+        assert PrinterCreate(**self.BASE, model="X1C", vendor="flashforge").vendor == "flashforge"
+
+
+class TestFlashForgeDriver:
+    def test_registered_after_bambu(self):
+        vendors = [spec.vendor for spec in available_vendors()]
+        assert vendors[0] == "bambu"
+        assert "flashforge" in vendors
+        assert get_driver_spec("flashforge").display_name == "FlashForge"
+
+    def test_client_meets_the_protocol(self):
+        assert isinstance(FlashForgeLocalClient("192.168.1.60", "SN1", "code"), PrinterDriver)
+
+    def test_create_wires_the_callbacks_it_supports(self):
+        on_state_change = MagicMock()
+        driver = get_driver_spec("flashforge").create(
+            ConnectionSettings("192.168.1.60", "SN1", "code", "Creator 5 Pro"),
+            PrinterCallbacks(on_state_change=on_state_change, on_ams_change=MagicMock()),
+        )
+        assert isinstance(driver, FlashForgeLocalClient)
+        assert driver.on_state_change is on_state_change
+        assert driver.serial_number == "SN1"
+
+    def test_capabilities_leave_out_bambu_features(self):
+        caps = get_driver_spec("flashforge").capabilities("Creator 5 Pro")
+        assert caps.pause_resume and caps.chamber_light and caps.file_upload
+        assert not caps.multi_material
+        assert not caps.send_gcode
+
+    async def test_probe_reports_a_reason_key(self, monkeypatch):
+        async def fake_probe(ip, serial, code):
+            return {"success": False, "state": None, "model": None}
+
+        from backend.app.services import flashforge_local
+
+        monkeypatch.setattr(flashforge_local, "probe_flashforge_connection", fake_probe)
+        result = await get_driver_spec("flashforge").probe(ConnectionSettings("192.168.1.60", "SN1", "code"))
+        assert result == {"success": False, "state": None, "model": None, "reason": None}
+
+    def test_power_off_is_undone_by_the_next_poll(self):
+        client = FlashForgeLocalClient("192.168.1.60", "SN1", "code")
+        assert client.mark_power_off() is False  # never connected
+        client.state.connected = True
+        client.state.state = "RUNNING"
+        assert client.mark_power_off() is True
+        assert client.state.connected is False
+
+    def test_manager_hands_out_the_flashforge_client(self):
+        manager = PrinterManager()
+        client = FlashForgeLocalClient("192.168.1.60", "SN1", "code")
+        manager._clients[5] = client
+        manager._vendors[5] = "flashforge"
+        assert manager.get_flashforge_client(5) is client
+        assert manager.get_driver(5) is client
+        assert manager.get_client(5) is None

@@ -141,6 +141,8 @@ class PrinterBase(BaseModel):
     external_camera_snapshot_url: str | None = None  # Optional single-frame override; #1177
     camera_rotation: int = 0  # 0, 90, 180, 270 degrees
     camera_light_auto: bool = False  # #1655, used when camera_light_mode is "selected"
+    chamber_light_flash_on_error: bool | None = None
+    chamber_light_print_auto_off: bool | None = None
 
 
 class PrinterCreate(PrinterBase):
@@ -170,6 +172,15 @@ class PrinterCreate(PrinterBase):
             known = ", ".join(spec.vendor for spec in available_vendors())
             raise ValueError(f"Unknown printer vendor {v!r}; expected one of: {known}")
         return normalized
+
+    @model_validator(mode="after")
+    def _vendor_from_model(self) -> "PrinterCreate":
+        """A FlashForge model added without a brand (older clients) is FlashForge."""
+        from backend.app.services.flashforge_local import is_flashforge_model
+
+        if self.vendor == "bambu" and is_flashforge_model(self.model):
+            self.vendor = "flashforge"
+        return self
 
 
 class PrinterVendorResponse(BaseModel):
@@ -214,6 +225,8 @@ class PrinterUpdate(IgnoresNullForRequiredColumns):
     external_camera_snapshot_url: str | None = None  # #1177
     camera_rotation: int | None = None  # 0, 90, 180, 270 degrees
     camera_light_auto: bool | None = None  # #1655
+    chamber_light_flash_on_error: bool | None = None
+    chamber_light_print_auto_off: bool | None = None
     plate_detection_enabled: bool | None = None
     plate_detection_roi: PlateDetectionROI | None = None
     wled_config: WLEDConfig | None = None
@@ -238,6 +251,8 @@ class PrinterResponse(PrinterBase):
     external_camera_snapshot_url: str | None = None  # #1177
     camera_rotation: int = 0  # 0, 90, 180, 270 degrees
     camera_light_auto: bool = False  # #1655
+    chamber_light_flash_on_error: bool | None = None
+    chamber_light_print_auto_off: bool | None = None
     plate_detection_enabled: bool = False
     plate_detection_roi: PlateDetectionROI | None = None
     created_at: datetime
@@ -474,6 +489,30 @@ class NextPause(BaseModel):
     minutes: int | None = None
 
 
+class PrinterCapabilities(BaseModel):
+    can_pause: bool = True
+    can_resume: bool = True
+    can_stop: bool = True
+    can_clear_errors: bool = True
+    can_chamber_light: bool = True
+    can_print_speed: bool = True
+    can_set_temperature: bool = False
+    can_airduct_mode: bool = True
+    can_bed_jog: bool = True
+    can_home_axes: bool = True
+    can_skip_objects: bool = True
+    can_dry_filament: bool = True
+    can_calibrate: bool = True
+    can_upload_files: bool = True
+    can_list_files: bool = True
+    can_download_files: bool = True
+    can_delete_files: bool = True
+    can_preview_files: bool = True
+    can_browse_files: bool = True
+    can_stream_camera: bool = True
+    unsupported_reasons: dict[str, str] = Field(default_factory=dict)
+
+
 class PrinterStatus(BaseModel):
     id: int
     name: str
@@ -588,6 +627,7 @@ class PrinterStatus(BaseModel):
     awaiting_plate_clear: bool = False
     # AMS drying support
     supports_drying: bool = False
+    capabilities: PrinterCapabilities = Field(default_factory=PrinterCapabilities)
     # AMS "Print While Drying" — drying mid-print. Verified per Bambu wiki release notes;
     # see _DRY_WHILE_PRINTING_MIN_FIRMWARE in printer_manager.py for the matrix.
     supports_drying_while_printing: bool = False

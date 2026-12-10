@@ -933,6 +933,26 @@ class DryingCycleEnd:
     target_hours: int | None = None
 
 
+def ams_payload_has_loaded_tray_content(ams_data: object) -> bool:
+    """Return True when an AMS payload carries fresh loaded-slot metadata."""
+    if not isinstance(ams_data, dict):
+        return False
+    ams_list = ams_data.get("ams")
+    if not isinstance(ams_list, list):
+        return False
+    for ams_unit in ams_list:
+        if not isinstance(ams_unit, dict):
+            continue
+        for tray in ams_unit.get("tray", []):
+            if not isinstance(tray, dict):
+                continue
+            if tray.get("tray_type") or tray.get("tray_info_idx") or tray.get("tray_color"):
+                return True
+            if tray.get("state") == 11:
+                return True
+    return False
+
+
 @dataclass
 class MQTTLogEntry:
     """Log entry for MQTT message debugging."""
@@ -4200,9 +4220,24 @@ class BambuMQTTClient:
         # sync with Bambuddy's AMS card (#1726). See the helper's docstring
         # for the full rationale and the printer-shutdown guard.
         if isinstance(ams_data, dict):
+            tray_exist_bits = ams_data.get("tray_exist_bits")
+            skip_zero_bit_clear = False
+            try:
+                parsed_tray_exist_bits = (
+                    tray_exist_bits if isinstance(tray_exist_bits, int) else int(str(tray_exist_bits), 16)
+                )
+            except (TypeError, ValueError):
+                parsed_tray_exist_bits = None
+            if parsed_tray_exist_bits == 0 and ams_payload_has_loaded_tray_content(ams_data):
+                skip_zero_bit_clear = True
+                logger.debug(
+                    "[%s] Skipping all-zero tray_exist_bits clear because AMS payload contains loaded tray metadata",
+                    self.serial_number,
+                )
+
             apply_tray_exist_bits(
                 merged_ams,
-                ams_data.get("tray_exist_bits"),
+                None if skip_zero_bit_clear else tray_exist_bits,
                 power_on_flag=ams_data.get("power_on_flag", True),
                 log_label=self.serial_number,
                 annotate_exists=True,

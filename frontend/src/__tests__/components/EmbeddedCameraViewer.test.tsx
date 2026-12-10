@@ -302,3 +302,78 @@ describe('EmbeddedCameraViewer first position', () => {
     expect(parseInt(box.style.left, 10) + parseInt(box.style.width, 10)).toBeLessThanOrEqual(390);
   });
 });
+
+// FlashForge Creator 5 Pro (LayerPal fork): with auth on, the viewer waits for
+// a camera stream token before opening the MJPEG stream, and hides controls the
+// printer's capabilities say it lacks.
+describe('EmbeddedCameraViewer with auth enabled', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('waits for a stream token before rendering the camera stream when auth is enabled', async () => {
+    let resolveToken!: () => void;
+    let tokenRequested = false;
+    const tokenGate = new Promise<void>((resolve) => {
+      resolveToken = resolve;
+    });
+
+    server.use(
+      http.get('*/api/v1/auth/status', () =>
+        HttpResponse.json({ auth_enabled: true, requires_setup: false })
+      ),
+      http.get('/api/v1/printers/:id', () =>
+        HttpResponse.json({
+          id: 2,
+          name: 'Creator 5 Pro',
+          ip_address: '192.0.2.211',
+          serial_number: 'FF-TEST-SERIAL',
+          access_code: 'ff-test-key',
+          model: 'FlashForge Creator 5 Pro',
+          enabled: true,
+          camera_rotation: 0,
+        })
+      ),
+      http.get('/api/v1/printers/:id/status', () =>
+        HttpResponse.json({
+          connected: true,
+          state: 'IDLE',
+          progress: 0,
+          capabilities: {
+            can_chamber_light: false,
+            can_skip_objects: false,
+          },
+        })
+      ),
+      http.get('/api/v1/printers/:id/camera/status', () =>
+        HttpResponse.json({ active: false, stalled: false })
+      ),
+      http.post('/api/v1/printers/:id/camera/stop', () =>
+        HttpResponse.json({ success: true })
+      ),
+      http.post('*/api/v1/printers/camera/stream-token', async () => {
+        tokenRequested = true;
+        await tokenGate;
+        return HttpResponse.json({ token: 'embedded-token' });
+      })
+    );
+
+    render(<EmbeddedCameraViewer printerId={2} printerName="Creator 5 Pro" onClose={() => {}} />);
+
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('Creator 5 Pro');
+    });
+    // Auth has loaded and the token request is in flight.
+    await waitFor(() => expect(tokenRequested).toBe(true));
+    expect(document.querySelector('img[alt="Camera stream"]')).toBeNull();
+
+    resolveToken();
+
+    await waitFor(() => {
+      const img = document.querySelector('img[alt="Camera stream"]') as HTMLImageElement | null;
+      expect(img).not.toBeNull();
+      expect(img?.getAttribute('src')).toContain('/api/v1/printers/2/camera/stream');
+      expect(img?.getAttribute('src')).toContain('token=embedded-token');
+    });
+  });
+});

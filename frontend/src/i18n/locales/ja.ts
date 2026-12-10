@@ -2098,6 +2098,7 @@ export default {
       queue: 'ワークフロー',
       queueDispatch: 'キューとディスパッチ',
       queuePipelines: 'パイプライン',
+      automation: '自動化',
       filament: 'フィラメント',
       camera: 'カメラ',
       network: 'ネットワーク',
@@ -3493,6 +3494,8 @@ export default {
     listingTimedOut: 'プリンターは応答していますが、このフォルダーの一覧取得に時間がかかりすぎています（遅い SD カード上の大きなフォルダー）。少し待ってから再試行してください。',
     loadingFiles: 'ファイルを読み込み中...',
     failedToLoad: 'ファイルの読み込みに失敗しました',
+    sizeUnavailable: "サイズを取得できません",
+    limitedCapabilities: "このプリンターはLAN経由で読み取り専用のファイル一覧のみを公開しています。ダウンロード、削除、プレビューは利用できません。",
     toast: {
       filesDeleted: '{{count}}件のファイルを削除しました',
       deleteFailed: '削除に失敗: {{error}}',
@@ -7873,6 +7876,16 @@ export default {
         warn_unsigned: 'Bambuddy を実行している Python にコード署名がないため、macOS はローカルネットワーク権限を結び付ける対象を持てず、プリンターへの接続をエラーも確認ダイアログもなく破棄します。署名を行う Bambuddy の更新スクリプト (install/update_macos.sh) を実行してから、Bambuddy を再起動してください。インタープリター: {{executable}}',
         warn_permission: 'プリンターの電源が入っていてこのアドレスで到達できる場合は、システム設定 > プライバシーとセキュリティ > ローカルネットワーク を開き、Bambuddy の Python が有効になっているか確認してください。無効だと macOS はローカル接続を無言で破棄します。また Python を更新すると以前の許可が引き継がれないことがあります。',
       },
+      port_flashforge_api: {
+        title: "FlashForge ローカルAPI (8898)",
+        pass: "到達可能 — Bambuddy は FlashForge LAN API 経由でプリンターと通信できます。",
+        fail: "ポート8898に到達できません。プリンターの電源が切れている、IPアドレスが異なる、またはファイアウォールが FlashForge LAN API をブロックしています。",
+      },
+      port_flashforge_camera: {
+        title: "FlashForge カメラ (MJPEG 8080)",
+        pass: "到達可能 — カメラストリームは動作するはずです。",
+        warn: "ポート8080に到達できません。監視と印刷は動作する場合がありますが、ライブカメラ表示は利用できません。",
+      },
       network_mode: {
         title: 'コンテナのネットワークモード',
         genericRuntime: 'コンテナ',
@@ -7903,6 +7916,18 @@ export default {
         pass: '開発者モードは有効です。',
         fail: 'プリンターの開発者モードがオフです。プリンターのLAN設定で有効にし、OKで確定してください。これがないと印刷は開始されません。',
         skip: '確認できませんでした — プリンターへのアクティブな接続が必要です。',
+      },
+      flashforge_auth: {
+        title: "FlashForge デバイスキー",
+        pass: "プリンターは保存済みのシリアル番号とデバイスキーを受け入れました。",
+        fail: "プリンターには到達できますが、保存済みの認証情報が拒否されました。プリンターのLANページからデバイスキーを再度コピーし、Bambuddyでこのプリンターを更新してください。",
+        skip: "未確認 — FlashForge ローカルAPIに到達できませんでした。",
+      },
+      flashforge_polling: {
+        title: "Bambuddy ポーリング接続",
+        pass: "Bambuddy は FlashForge ローカルAPIからプリンター状態を受信しています。",
+        fail: "Bambuddy は現在プリンター状態を受信していません。保存済みのIPアドレス、シリアル番号、デバイスキーを確認し、必要に応じてプリンターモニターを再起動してください。",
+        skip: "未確認 — このプリンターモニターはまだ実行されていません。",
       },
       printer_publishing: {
         title: 'プリンターがステータスを送信中',

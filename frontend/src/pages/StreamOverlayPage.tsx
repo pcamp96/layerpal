@@ -9,12 +9,13 @@ import { OverlayFrame } from '../components/OverlayFrame';
 import { OVERLAY_DIMENSIONS, type OverlayLayout } from '../utils/overlayLayout';
 import './StreamOverlayPage.css';
 import { UpdatedStreamOverlay } from '../components/UpdatedStreamOverlay';
-import { api, ApiError, withStreamToken } from '../api/client';
+import { api, ApiError, getStreamToken, withStreamToken } from '../api/client';
 import { formatDuration, formatETA, type TimeFormat } from '../utils/date';
 import { mapModelCode } from '../utils/printerModel';
 import { useOverlayCameraRecovery } from '../hooks/useOverlayCameraRecovery';
 import { isSideways, useSidewaysBox } from '../hooks/useSidewaysBox';
 import { useStreamImgRef } from '../hooks/useStreamImgRef';
+import { useAuth } from '../contexts/AuthContext';
 
 type TFunction = (key: string, options?: Record<string, unknown>) => string;
 
@@ -185,6 +186,7 @@ export function StreamOverlayPage() {
   const [searchParams] = useSearchParams();
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const { authEnabled, user } = useAuth();
   const id = parseInt(printerId || '0', 10);
 
   const config = useMemo(() => parseConfig(searchParams), [searchParams]);
@@ -239,6 +241,14 @@ export function StreamOverlayPage() {
     queryFn: api.getSettings,
     enabled: !kiosk,
   });
+  const { data: streamTokenData } = useQuery({
+    queryKey: ['camera-stream-token', user?.id ?? null],
+    queryFn: () => api.getCameraStreamToken(),
+    // Kiosk links carry their own token; only the logged-in path needs one.
+    enabled: id > 0 && !kiosk && config.showCamera && (authEnabled ? !!user : true),
+    staleTime: 50 * 60 * 1000,
+  });
+  const streamTokenValue = streamTokenData?.token ?? getStreamToken();
 
   // Normalize the two sources into the shape the render below reads. Memoized
   // because the title effect depends on `printer` — a fresh object literal each
@@ -340,12 +350,17 @@ export function StreamOverlayPage() {
   // module cache — the cache is populated by an effect and would miss the first
   // render (a 401 flash before the retry). The logged-in path keeps the cache.
   const camPath = `/api/v1/printers/${id}/camera/stream?fps=${config.fps}&t=${imageKey}`;
+  // With auth on, the logged-in path waits for its stream token instead of
+  // opening the stream without one and taking a 401 first.
+  const waitingForStreamToken = !kiosk && authEnabled && config.showCamera && !streamTokenValue;
   const streamUrl = kiosk && token
     ? `${camPath}&token=${encodeURIComponent(token)}`
-    : withStreamToken(camPath);
+    : streamTokenValue
+      ? `${camPath}&token=${encodeURIComponent(streamTokenValue)}`
+      : withStreamToken(camPath);
   // The classic overlay's img gets its src from here, at commit, never from a
   // prop (#3431). Called above the early returns, as every hook must be.
-  const attachImg = useStreamImgRef(imgRef, closing ? undefined : streamUrl);
+  const attachImg = useStreamImgRef(imgRef, closing || waitingForStreamToken ? undefined : streamUrl);
 
   if (!id) {
     return (
@@ -434,7 +449,7 @@ export function StreamOverlayPage() {
       customLogo={customLogo}
       progressBackground={progressBackground}
       size={config.size}
-      camera={config.showCamera ? { url: closing ? undefined : streamUrl, rotation: printer?.camera_rotation ?? 0, onError: handleStreamError, imgRef } : null}
+      camera={config.showCamera ? { url: closing || waitingForStreamToken ? undefined : streamUrl, rotation: printer?.camera_rotation ?? 0, onError: handleStreamError, imgRef } : null}
       name={config.showPrinter ? printer?.name ?? null : null}
       model={config.showModel ? mapModelCode(printer?.model ?? null) || null : null}
       filename={config.showFilename && status.current_print ? formatPrintName(status.current_print.replace(/\.gcode\.3mf$|\.3mf$|\.gcode$/i, ''), status.gcode_file, t) : null}
@@ -454,7 +469,7 @@ export function StreamOverlayPage() {
   const artwork = (
     <div ref={artworkRef} className="classic-overlay min-h-screen bg-black relative overflow-hidden" data-layout={config.layout ?? undefined} data-size={config.size}>
       {/* Camera feed - fullscreen background (optional) */}
-      {config.showCamera && (
+      {config.showCamera && !waitingForStreamToken && (
         <img
           ref={attachImg}
           key={imageKey}

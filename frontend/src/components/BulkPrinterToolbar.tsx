@@ -10,13 +10,14 @@ import {
   ChevronDown,
   BellOff,
   Eraser,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { Button } from './Button';
 import { filterKnownHMSErrors } from './HMSErrorModal';
 import type { Printer, HMSError } from '../api/client';
 
 export type BulkAction = 'stop' | 'pause' | 'resume' | 'clearPlate' | 'clearHMS';
-export type PrinterState = 'printing' | 'paused' | 'finished' | 'idle' | 'error' | 'offline';
+export type PrinterState = 'printing' | 'paused' | 'idle' | 'error' | 'offline';
 
 interface PrinterStatus {
   connected: boolean;
@@ -33,13 +34,13 @@ interface BulkPrinterToolbarProps {
   onSelectByLocation: (location: string) => void;
   onSelectByState: (state: PrinterState) => void;
   onAction: (action: BulkAction) => void;
+  onEditAutomation: () => void;
   actionPending: boolean;
 }
 
 const STATE_OPTIONS: { key: PrinterState; dot: string }[] = [
   { key: 'printing', dot: 'bg-bambu-green' },
   { key: 'paused', dot: 'bg-status-warning' },
-  { key: 'finished', dot: 'bg-blue-400' },
   { key: 'idle', dot: 'bg-bambu-green' },
   { key: 'error', dot: 'bg-status-error' },
   { key: 'offline', dot: 'bg-gray-400' },
@@ -53,6 +54,7 @@ export function BulkPrinterToolbar({
   onSelectByLocation,
   onSelectByState,
   onAction,
+  onEditAutomation,
   actionPending,
 }: BulkPrinterToolbarProps) {
   const { t } = useTranslation();
@@ -90,7 +92,7 @@ export function BulkPrinterToolbar({
   const locations = [...new Set(printers.map(p => p.location).filter((l): l is string => !!l))].sort();
 
   // Count printers per state for the state dropdown
-  const stateCounts: Record<PrinterState, number> = { printing: 0, paused: 0, finished: 0, idle: 0, error: 0, offline: 0 };
+  const stateCounts: Record<PrinterState, number> = { printing: 0, paused: 0, idle: 0, error: 0, offline: 0 };
   printers.forEach(p => {
     const status = queryClient.getQueryData<PrinterStatus>(['printerStatus', p.id]);
     if (!status || !status.connected) { stateCounts.offline++; return; }
@@ -99,11 +101,11 @@ export function BulkPrinterToolbar({
     switch (status.state) {
       case 'RUNNING': stateCounts.printing++; break;
       case 'PAUSE': stateCounts.paused++; break;
-      case 'FINISH': stateCounts.finished++; break;
-      // FAILED without an active HMS error is the post-cancel terminal state —
-      // group with FINISH. When HMS is active the error bucket is already
-      // incremented above; don't double-count.
-      case 'FAILED': if (!hasKnownHms) stateCounts.finished++; break;
+      case 'FINISH': stateCounts.idle++; break;
+      // FAILED without an active HMS error is the post-cancel terminal state,
+      // but the printer is available for the next job. When HMS is active the
+      // error bucket is already incremented above; don't double-count.
+      case 'FAILED': if (!hasKnownHms) stateCounts.idle++; break;
       default: stateCounts.idle++; break;
     }
   });
@@ -111,7 +113,6 @@ export function BulkPrinterToolbar({
   const stateLabels: Record<PrinterState, string> = {
     printing: t('printers.status.printing'),
     paused: t('printers.status.paused', 'Paused'),
-    finished: t('printers.status.finished', 'Finished'),
     idle: t('printers.status.idle'),
     error: t('printers.status.problem'),
     offline: t('printers.status.offline'),
@@ -209,6 +210,19 @@ export function BulkPrinterToolbar({
           )}
         </div>
       )}
+
+      <div className="w-px h-6 bg-bambu-dark-tertiary" />
+
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={onEditAutomation}
+        disabled={actionPending || selectedIds.size === 0 || !hasPermission('printers:update')}
+        title={!hasPermission('printers:update') ? t('printers.permission.noEdit', 'No permission to edit printers') : selectedIds.size === 0 ? t('printers.bulk.noneSelected', 'Select at least one printer') : undefined}
+      >
+        <SlidersHorizontal className="w-3.5 h-3.5" />
+        Automation
+      </Button>
 
       <div className="w-px h-6 bg-bambu-dark-tertiary" />
 

@@ -146,7 +146,7 @@ async def test_switching_the_light_by_hand_hands_it_back(async_client: AsyncClie
     client.set_chamber_light.return_value = True
     try:
         with patch("backend.app.api.routes.printers.printer_manager") as pm:
-            pm.get_client.return_value = client
+            pm.get_driver.return_value = client
             response = await async_client.post(f"/api/v1/printers/{printer.id}/chamber-light?on=true")
         assert response.status_code == 200
         assert printer.id not in light_svc._lit_at

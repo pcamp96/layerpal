@@ -132,6 +132,16 @@ class PrinterDriver(Protocol):
 
     def resume_print(self) -> bool: ...
 
+    def set_chamber_light(self, on: bool) -> bool: ...
+
+    def set_print_speed(self, mode: int) -> bool:
+        """Bambu's speed modes: 1 silent, 2 standard, 3 sport, 4 ludicrous."""
+        ...
+
+    def clear_hms_errors(self) -> bool:
+        """Clear the printer's error state (Bambu HMS, FlashForge's platform alert)."""
+        ...
+
     def mark_power_off(self) -> bool:
         """Presume the printer lost power (its smart plug was switched off).
 

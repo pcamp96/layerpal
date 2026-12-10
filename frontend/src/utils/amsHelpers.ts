@@ -94,10 +94,19 @@ const AMS3H_LABEL = 'AMS 3H';
  * IDs 128-135), "AMS 3H" for the H3C's. The unit id decides: a regular AMS can
  * report one tray.
  */
-export function getAmsLabel(amsId: number | string, amsType?: number | null): string {
+export function getAmsLabel(
+  amsId: number | string,
+  amsType?: number | null,
+  moduleType?: string | null
+): string {
   const id = typeof amsId === 'string' ? parseInt(amsId, 10) : amsId;
   const safeId = isNaN(id) ? 0 : id;
   if (safeId === 255) return 'External';
+  // FlashForge IFS (Intelligent Filament System) units are labelled IFS-A, IFS-B, ...
+  if (moduleType === 'flashforge_ifs') {
+    const letter = String.fromCharCode(65 + safeId);
+    return `IFS-${letter}`;
+  }
   // A2L "AMS Lite": the backend normalises its physical unit id 16 to 6 at
   // ingest (see a2l-am-unit-16). No regular AMS uses id 6, so this is a safe,
   // self-scoping label for the Lite's 4-slot unit.

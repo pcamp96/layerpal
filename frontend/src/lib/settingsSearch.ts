@@ -14,6 +14,7 @@ export type SettingsSearchTab =
   | 'sensors'
   | 'notifications'
   | 'queue'
+  | 'automation'
   | 'filament'
   | 'camera'
   | 'network'

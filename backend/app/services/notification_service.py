@@ -1536,6 +1536,10 @@ class NotificationService:
                     if provider.attach_photo
                     else None
                 )
+                if provider.attach_photo and not photo_url:
+                    # No finish photo for this event: a live camera snapshot
+                    # through the external URL, so the phone still shows one.
+                    photo_url = (variables or {}).get("snapshot_url")
                 return await self._send_homeassistant(config, title, message, db=db, image_url=photo_url)
             elif provider.provider_type == "bark":
                 # Outcome confirmation (#1898): Bark opens one URL on tap —
@@ -1903,6 +1907,12 @@ class NotificationService:
             "reason": "Unknown",
         }
 
+        raw_value = data.get("raw_data")
+        raw_data = raw_value if isinstance(raw_value, dict) else {}
+        actual_time_seconds = raw_data.get("print_duration_seconds") or data.get("print_duration_seconds")
+        if actual_time_seconds:
+            variables["duration"] = self._format_duration(actual_time_seconds)
+
         if archive_data:
             # {{duration}} on completion / failure / stopped events is the *actual*
             # elapsed time (#1198). Slicer-estimated print_time_seconds is only used
@@ -1947,6 +1957,11 @@ class NotificationService:
             # Add progress for partial prints
             if archive_data.get("progress") is not None:
                 variables["progress"] = str(archive_data["progress"])
+
+        if not variables.get("finish_photo_url"):
+            snapshot_url = await self._build_snapshot_url(db, printer_id)
+            if snapshot_url:
+                variables["snapshot_url"] = snapshot_url
 
         # Extract image data for providers that support attachments (e.g. Pushover)
         image_data = None
@@ -2029,6 +2044,30 @@ class NotificationService:
             printer_name,
             image_data=image_data,
             variables=variables,
+        )
+
+    async def _build_snapshot_url(self, db: AsyncSession, printer_id: int | None) -> str | None:
+        """Build a cache-busted camera snapshot URL for notification providers."""
+        if not printer_id:
+            return None
+        try:
+            from backend.app.api.routes.settings import get_setting
+
+            external_url = await get_setting(db, "external_url")
+        except Exception as exc:
+            logger.debug("Could not read external_url for notification snapshot: %s", exc)
+            return None
+
+        if not external_url:
+            return None
+
+        from backend.app.core.auth import create_camera_stream_token
+
+        external_url = external_url.rstrip("/")
+        token = await create_camera_stream_token()
+        return (
+            f"{external_url}/api/v1/printers/{printer_id}/camera/snapshot"
+            f"?token={quote(token)}&ts={int(datetime.now().timestamp())}"
         )
 
     async def on_print_progress(

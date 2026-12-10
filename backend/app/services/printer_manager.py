@@ -19,6 +19,7 @@ from backend.app.services.bambu_mqtt import (
     PrinterState,
     get_stage_name,
 )
+from backend.app.services.flashforge_local import FlashForgeLocalClient, is_flashforge_model
 from backend.app.services.pause_eta import next_pause
 from backend.app.services.printer_drivers import (
     DEFAULT_VENDOR,
@@ -123,6 +124,8 @@ def supports_chamber_temp(model: str | None) -> bool:
     """
     if not model:
         return False
+    if is_flashforge_model(model):
+        return True
     return _normalize_model(model) in CHAMBER_TEMP_SUPPORTED_MODELS
 
 
@@ -355,7 +358,7 @@ def supports_drying(model: str | None, firmware: str | None) -> bool:
     All other models (H2D Pro, X1E, future models) are allowed —
     the command fails gracefully with result: "fail" if unsupported.
     """
-    if not model:
+    if not model or is_flashforge_model(model) or "FLASHFORGE" in model.upper():
         return False
     model_upper = _normalize_model(model)
     if model_upper in _DRYING_UNSUPPORTED_MODELS or model_upper in _DRYING_SCREEN_ONLY_MODELS:
@@ -979,7 +982,7 @@ class PrinterManager:
         ``BambuMQTTClient``).
         """
         client = self.get_client(printer_id)
-        return client._drying_targets if client else None
+        return getattr(client, "_drying_targets", None) if client else None
 
     def get_all_statuses(self) -> dict[int, PrinterState]:
         """Get status of all connected printers (checks for stale connections)."""
@@ -1011,6 +1014,11 @@ class PrinterManager:
         if printer_id not in self._clients:
             return None
         return get_driver_spec(self.get_vendor(printer_id)).capabilities(self._models.get(printer_id))
+
+    def get_flashforge_client(self, printer_id: int) -> FlashForgeLocalClient | None:
+        """The FlashForge client for a printer, for FlashForge-only calls like ``set_temperature``."""
+        client = self._clients.get(printer_id)
+        return client if isinstance(client, FlashForgeLocalClient) else None
 
     def get_client(self, printer_id: int) -> BambuMQTTClient | None:
         """The Bambu MQTT client of a printer, or None when it is not a connected Bambu printer.

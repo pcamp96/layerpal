@@ -176,6 +176,11 @@ async def set_setting(db: AsyncSession, key: str, value: str) -> None:
 # reads back as False for a boolean and is not a number at all.
 _BOOL_SETTING_KEYS = frozenset(
     {
+        "chamber_light_auto_off_enabled",
+        "chamber_light_flash_on_error_enabled",
+        "chamber_light_print_auto_off_enabled",
+        "chamber_light_print_auto_off_first_layer_enabled",
+        "chamber_light_turn_on_when_door_opens_enabled",
         "auto_archive",
         "save_thumbnails",
         "capture_finish_photo",
@@ -245,6 +250,8 @@ _ENUM_SETTING_KEYS = frozenset(
 
 _INT_SETTING_KEYS = frozenset(
     {
+        "chamber_light_auto_off_minutes",
+        "chamber_light_print_auto_off_minutes",
         "ams_humidity_good",
         "ams_humidity_fair",
         "ams_history_retention_days",

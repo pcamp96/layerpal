@@ -269,7 +269,7 @@ export interface CameraDiagnoseStage {
 
 export interface CameraDiagnoseResult {
   printer_id: number;
-  protocol: 'rtsp' | 'chamber_image';
+  protocol: 'rtsp' | 'chamber_image' | 'flashforge_mjpeg';
   port: number;
   // 'default' = historical X1/H2 tuning. Anything else = this model has
   // an override entry in backend/app/services/camera_profiles.py.
@@ -290,10 +290,16 @@ export interface DiagnosticCheck {
     | 'port_mqtt'
     | 'port_ftps'
     | 'port_rtsps'
+    | 'port_flashforge_api'
+    | 'port_flashforge_camera'
     | 'network_mode'
     | 'subnet'
+    | 'external_storage'
     | 'mqtt_auth'
-    | 'developer_mode';
+    | 'developer_mode'
+    | 'printer_publishing'
+    | 'flashforge_auth'
+    | 'flashforge_polling';
   status: DiagnosticStatus;
   params: Record<string, string | number>;
 }
@@ -487,6 +493,8 @@ export interface Printer {
   external_camera_snapshot_url: string | null;  // optional single-frame override (#1177)
   camera_rotation: number;  // 0, 90, 180, 270 degrees
   camera_light_auto: boolean;  // picked for the chamber light when camera_light_mode is 'selected' (#1655)
+  chamber_light_flash_on_error: boolean | null;  // null inherits global default
+  chamber_light_print_auto_off: boolean | null;  // null inherits global default
   plate_detection_enabled: boolean;  // Check plate before print
   plate_detection_roi?: PlateDetectionROI;  // ROI for plate detection
   wear_cost_per_hour: number | null;  // Wear cost per printing hour (#694)
@@ -503,6 +511,7 @@ export interface HMSError {
   // Bambu's alert level: 1 error (task stopped), 2 warning (task paused),
   // 3 notification, 0 invalid (#2728).
   severity: number;
+  message?: string | null;
   actions?: string[];  // List of user-facing action keys (e.g. "CHECK_FILAMENT")
   job_id?: string;  // Optional job ID for actions that require it (e.g. "CHECK_ASSISTANT")
   // Canonical hex identifier the firmware matches against — 8 chars for
@@ -799,8 +808,33 @@ export interface PrinterStatus {
   supports_drying: boolean;
   // The AMS can dry, but only from the printer's own screen (P1 series, #2533).
   drying_screen_only?: boolean;
+  capabilities?: PrinterCapabilities;
   // Active chamber heater (responds to M141). True only for H2C/H2D/H2DPro/H2S/X2D.
   supports_chamber_heater?: boolean;
+}
+
+export interface PrinterCapabilities {
+  can_pause: boolean;
+  can_resume: boolean;
+  can_stop: boolean;
+  can_clear_errors: boolean;
+  can_chamber_light: boolean;
+  can_print_speed: boolean;
+  can_set_temperature: boolean;
+  can_airduct_mode: boolean;
+  can_bed_jog: boolean;
+  can_home_axes: boolean;
+  can_skip_objects: boolean;
+  can_dry_filament: boolean;
+  can_calibrate: boolean;
+  can_upload_files: boolean;
+  can_list_files: boolean;
+  can_download_files: boolean;
+  can_delete_files: boolean;
+  can_preview_files: boolean;
+  can_browse_files: boolean;
+  can_stream_camera: boolean;
+  unsupported_reasons?: Record<string, string>;
 }
 
 export interface PrinterCreate {
@@ -821,6 +855,8 @@ export interface PrinterCreate {
   external_camera_snapshot_url?: string | null;
   camera_rotation?: number;
   camera_light_auto?: boolean;
+  chamber_light_flash_on_error?: boolean | null;
+  chamber_light_print_auto_off?: boolean | null;
   plate_detection_enabled?: boolean;
   plate_detection_roi?: PlateDetectionROI;
   wear_cost_per_hour?: number | null;
@@ -1591,6 +1627,14 @@ export interface AppSettings {
   // Chamber light while the camera is in use (#1655)
   camera_light_mode: 'off' | 'all' | 'selected';
   camera_light_delay: number;  // seconds a snapshot waits after the light came on
+  // Chamber light automation
+  chamber_light_auto_off_enabled: boolean;
+  chamber_light_auto_off_minutes: number;
+  chamber_light_flash_on_error_enabled: boolean;
+  chamber_light_print_auto_off_enabled: boolean;
+  chamber_light_print_auto_off_minutes: number;
+  chamber_light_print_auto_off_first_layer_enabled: boolean;
+  chamber_light_turn_on_when_door_opens_enabled: boolean;
   // Preferred slicer (server-side API / sidecar)
   preferred_slicer: 'bambu_studio' | 'orcaslicer';
   // Desktop "Open in Slicer" override (#1329). Null inherits from
@@ -5546,6 +5590,12 @@ export const api = {
       method: 'POST',
     }),
 
+  setTemperature: (printerId: number, heater: 'nozzle' | 'bed' | 'chamber', target: number) =>
+    request<{ success: boolean; message: string }>(
+      `/printers/${printerId}/temperature?heater=${heater}&target=${target}`,
+      { method: 'POST' }
+    ),
+
   setNozzleTemperature: (printerId: number, target: number, nozzle: number = 0) =>
     request<{ success: boolean; message: string }>(
       `/printers/${printerId}/temperature/nozzle?target=${target}&nozzle=${nozzle}`,
@@ -5739,8 +5789,19 @@ export const api = {
         size: number;
         path: string;
         mtime?: string;
+        printing_time?: number | null;
+        filament_weight?: number | null;
+        use_matl_station?: boolean | null;
+        thumbnail_url?: string | null;
       }>;
       warnings: Array<'printer_unavailable' | 'listing_timed_out'>;
+      capabilities?: {
+        can_download: boolean;
+        can_delete: boolean;
+        can_preview: boolean;
+        can_browse_directories: boolean;
+        unsupported_reason?: string | null;
+      };
     }>(`/printers/${printerId}/files?path=${encodeURIComponent(path)}`),
   getPrinterFileDownloadUrl: (printerId: number, path: string) =>
     `${API_BASE}/printers/${printerId}/files/download?path=${encodeURIComponent(path)}`,
@@ -5771,6 +5832,8 @@ export const api = {
     }>(`/printers/${printerId}/files/plates?path=${encodeURIComponent(path)}`),
   getPrinterFilePlateThumbnail: (printerId: number, plateIndex: number, path: string) =>
     withMediaToken(`${API_BASE}/printers/${printerId}/files/plate-thumbnail/${plateIndex}?path=${encodeURIComponent(path)}`),
+  getPrinterFileThumbnailUrl: (printerId: number, path: string) =>
+    withMediaToken(`${API_BASE}/printers/${printerId}/files/thumbnail?path=${encodeURIComponent(path)}`),
   downloadPrinterFilesAsZip: async (
     printerId: number,
     paths: string[],

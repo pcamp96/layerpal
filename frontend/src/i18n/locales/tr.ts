@@ -2100,6 +2100,7 @@ export default {
       queue: 'İş Akışı',
       queueDispatch: 'Kuyruk ve Sevkıyat',
       queuePipelines: 'Pipeline\'lar',
+      automation: 'Otomasyon',
       filament: 'Filament',
       camera: 'Kamera',
       network: 'Ağ',
@@ -3496,6 +3497,8 @@ export default {
     listingTimedOut: 'Yazıcı yanıt veriyor, ancak bu klasörü listelemek çok uzun sürüyor (yavaş bir SD karttaki büyük bir klasör). Biraz sonra tekrar deneyin.',
     loadingFiles: 'Dosyalar yükleniyor...',
     failedToLoad: 'Dosyalar yüklenemedi',
+    sizeUnavailable: "Boyut kullanılamıyor",
+    limitedCapabilities: "Bu yazıcı LAN üzerinden yalnızca salt okunur bir dosya listesi sunuyor. İndirme, silme ve önizleme işlemleri kullanılamaz.",
     toast: {
       filesDeleted: '{{count}} dosya silindi',
       deleteFailed: 'Silme başarısız: {{error}}',
@@ -7811,6 +7814,16 @@ export default {
         warn_unsigned: 'Bambuddy’yi çalıştıran Python’un kod imzası yok; bu yüzden macOS Yerel Ağ iznini bağlayacak bir kimlik bulamıyor ve yazıcıya giden tüm bağlantıları hata vermeden, sormadan sessizce düşürüyor. İmzalamayı yapan Bambuddy güncelleme betiğini (install/update_macos.sh) çalıştırın, ardından Bambuddy’yi yeniden başlatın. Yorumlayıcı: {{executable}}',
         warn_permission: 'Yazıcı açıksa ve bu adresten erişilebiliyorsa Sistem Ayarları > Gizlilik ve Güvenlik > Yerel Ağ bölümünü açıp Bambuddy’nin Python’unun etkin olduğundan emin olun. Etkin değilse macOS yerel bağlantıları sessizce düşürür; ayrıca Python güncellemesi eski izni geride bırakabilir.',
       },
+      port_flashforge_api: {
+        title: "FlashForge yerel API (8898)",
+        pass: "Erişilebilir — Bambuddy, FlashForge LAN API üzerinden yazıcıyla konuşabiliyor.",
+        fail: "8898 numaralı porta ulaşılamıyor. Yazıcı kapalı, farklı bir IP adresinde ya da güvenlik duvarı FlashForge LAN API’yi engelliyor.",
+      },
+      port_flashforge_camera: {
+        title: "FlashForge kamera (MJPEG 8080)",
+        pass: "Erişilebilir — kamera akışı çalışmalıdır.",
+        warn: "8080 numaralı porta ulaşılamıyor. İzleme ve yazdırma çalışmaya devam edebilir, ancak canlı kamera görünümü çalışmaz.",
+      },
       network_mode: {
         title: 'Konteyner ağ modu',
         genericRuntime: 'bir konteyner',
@@ -7841,6 +7854,18 @@ export default {
         pass: 'Geliştirici Modu etkin.',
         fail: 'Yazıcıda Geliştirici Modu KAPALI. Yazıcının LAN ayarlarında etkinleştirin — ve OK ile onaylayın. Bu olmadan baskılar başlamayacak.',
         skip: 'Kontrol edilemedi — yazıcıya canlı bir bağlantı gerektirir.',
+      },
+      flashforge_auth: {
+        title: "FlashForge cihaz anahtarı",
+        pass: "Yazıcı kayıtlı seri numarasını ve cihaz anahtarını kabul etti.",
+        fail: "Yazıcıya ulaşılıyor, ancak kayıtlı kimlik bilgileri reddedildi. Cihaz anahtarını yazıcının LAN sayfasından yeniden kopyalayın ve bu yazıcıyı Bambuddy’de güncelleyin.",
+        skip: "Kontrol edilmedi — FlashForge yerel API’ye ulaşılamadı.",
+      },
+      flashforge_polling: {
+        title: "Bambuddy yoklama bağlantısı",
+        pass: "Bambuddy, FlashForge yerel API’den yazıcı durumunu alıyor.",
+        fail: "Bambuddy şu anda yazıcı durumunu almıyor. Kayıtlı IP adresini, seri numarasını ve cihaz anahtarını kontrol edin; gerekirse yazıcı izleyicisini yeniden başlatın.",
+        skip: "Kontrol edilmedi — bu yazıcı izleyicisi henüz çalışmıyor.",
       },
       printer_publishing: {
         title: 'Yazıcı durum yayını yapıyor',

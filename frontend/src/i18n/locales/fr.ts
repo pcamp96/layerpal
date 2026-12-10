@@ -2098,6 +2098,7 @@ export default {
       queue: 'Flux de travail',
       queueDispatch: 'File & Distribution',
       queuePipelines: 'Pipelines',
+      automation: 'Automatisation',
       filament: 'Filament',
       camera: 'Caméra',
       network: 'Réseau',
@@ -3481,6 +3482,8 @@ export default {
     listingTimedOut: "L'imprimante répond, mais lister ce dossier prend trop de temps (un dossier volumineux sur une carte SD lente). Réessayez dans un instant.",
     loadingFiles: 'Chargement...',
     failedToLoad: 'Échec chargement fichiers',
+    sizeUnavailable: "Taille indisponible",
+    limitedCapabilities: "Cette imprimante expose uniquement une liste de fichiers en lecture seule sur le LAN. Le téléchargement, la suppression et l’aperçu ne sont pas disponibles.",
     toast: {
       filesDeleted: '{{count}} fichier(s) supprimé(s)',
       deleteFailed: 'Échec suppression : {{error}}',
@@ -7860,6 +7863,16 @@ export default {
         warn_unsigned: 'Le Python qui exécute Bambuddy n’a pas de signature de code : macOS n’a donc rien à quoi rattacher l’autorisation « Réseau local » et rejette silencieusement toutes les connexions vers l’imprimante, sans erreur ni demande. Lancez le script de mise à jour de Bambuddy (install/update_macos.sh), qui le signe, puis redémarrez Bambuddy. Interpréteur : {{executable}}',
         warn_permission: 'Si l’imprimante est allumée et joignable à cette adresse, ouvrez Réglages Système > Confidentialité et sécurité > Réseau local et vérifiez que le Python de Bambuddy est activé. Sinon macOS rejette les connexions locales en silence, et une mise à jour de Python peut laisser l’ancienne autorisation derrière elle.',
       },
+      port_flashforge_api: {
+        title: "API locale FlashForge (8898)",
+        pass: "Accessible — Bambuddy peut communiquer avec l’imprimante via l’API LAN FlashForge.",
+        fail: "Le port 8898 est inaccessible. L’imprimante est éteinte, utilise une autre adresse IP ou un pare-feu bloque l’API LAN FlashForge.",
+      },
+      port_flashforge_camera: {
+        title: "Caméra FlashForge (MJPEG 8080)",
+        pass: "Accessible — le flux caméra devrait fonctionner.",
+        warn: "Le port 8080 est inaccessible. La surveillance et l’impression peuvent encore fonctionner, mais pas la vue caméra en direct.",
+      },
       network_mode: {
         title: 'Mode réseau du conteneur',
         genericRuntime: 'un conteneur',
@@ -7890,6 +7903,18 @@ export default {
         pass: 'Le mode développeur est activé.',
         fail: 'Le mode développeur est DÉSACTIVÉ sur l\'imprimante. Activez-le dans les paramètres LAN de l\'imprimante — et confirmez avec OK. Sans lui, les impressions ne démarreront pas.',
         skip: 'Impossible à vérifier — nécessite une connexion active à l\'imprimante.',
+      },
+      flashforge_auth: {
+        title: "Clé d’appareil FlashForge",
+        pass: "L’imprimante a accepté le numéro de série et la clé d’appareil enregistrés.",
+        fail: "L’imprimante est accessible, mais a rejeté les identifiants enregistrés. Recopiez la clé d’appareil depuis la page LAN de l’imprimante et mettez cette imprimante à jour dans Bambuddy.",
+        skip: "Non vérifié — l’API locale FlashForge est inaccessible.",
+      },
+      flashforge_polling: {
+        title: "Connexion de sondage Bambuddy",
+        pass: "Bambuddy reçoit l’état de l’imprimante depuis l’API locale FlashForge.",
+        fail: "Bambuddy ne reçoit pas l’état de l’imprimante pour le moment. Vérifiez l’adresse IP, le numéro de série et la clé d’appareil enregistrés, puis redémarrez le moniteur de l’imprimante si nécessaire.",
+        skip: "Non vérifié — ce moniteur d’imprimante n’est pas encore en cours d’exécution.",
       },
       printer_publishing: {
         title: 'L\'imprimante publie son état',

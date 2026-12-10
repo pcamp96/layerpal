@@ -74,7 +74,7 @@ import { NumberInput } from '../components/NumberInput';
 import { PrinterSearchPicker } from '../components/PrinterSearchPicker';
 import { UsbCameraDevicePicker } from '../components/UsbCameraDevicePicker';
 
-const validTabs = ['general', 'plugs', 'sensors', 'notifications', 'queue', 'filament', 'camera', 'network', 'wled', 'apikeys', 'virtual-printer', 'spoolbuddy', 'failure-detection', 'users', 'backup'] as const;
+const validTabs = ['general', 'plugs', 'sensors', 'notifications', 'queue', 'automation', 'filament', 'camera', 'network', 'wled', 'apikeys', 'virtual-printer', 'spoolbuddy', 'failure-detection', 'users', 'backup'] as const;
 type TabType = typeof validTabs[number];
 interface SettingsTabEntry { tab: TabType; icon: LucideIcon; label: string; extra?: ReactNode }
 
@@ -103,6 +103,7 @@ registerSettingsSearch({ labelKey: 'settings.concurrentUploadsTitle', labelFallb
 registerSettingsSearch({ labelKey: 'settings.gcodeInjection', labelFallback: 'G-code Injection', tab: 'queue', keywords: 'gcode injection start end autoprint farmloop swapmod autoclear printflow', anchor: 'card-gcode' });
 registerSettingsSearch({ labelKey: 'settings.slicerCard', labelFallback: 'Slicer', tab: 'queue', keywords: 'slicer orcaslicer bambustudio orca bambu api sidecar url docker preferred', anchor: 'card-slicer' });
 registerSettingsSearch({ labelKey: 'settings.queueDrying', tab: 'queue', keywords: 'drying presets temperature time humidity ams', anchor: 'card-drying' });
+registerSettingsSearch({ labelKey: 'settings.tabs.automation', labelFallback: 'Automation', tab: 'automation', keywords: 'automation chamber light lights auto off error flash first layer farm', anchor: 'card-chamber-light-auto-off' });
 registerSettingsSearch({ labelKey: 'settings.filamentChecks', tab: 'filament', keywords: 'filament check warning runout remaining', anchor: 'card-filamentchecks' });
 registerSettingsSearch({ labelKey: 'settings.printModal', tab: 'filament', keywords: 'print modal custom mapping', anchor: 'card-printmodal' });
 registerSettingsSearch({ labelKey: 'settings.amsDisplayThresholds', tab: 'filament', keywords: 'ams humidity temperature threshold history retention', anchor: 'card-amsthresholds' });
@@ -1375,7 +1376,19 @@ export function SettingsPage() {
       (baseline.billing_enabled ?? false) !== (localSettings.billing_enabled ?? false) ||
       (baseline.printer_kill_switch_enabled ?? false) !== (localSettings.printer_kill_switch_enabled ?? false) ||
       (baseline.finance_budget_reset_day ?? 1) !== (localSettings.finance_budget_reset_day ?? 1) ||
-      (baseline.finance_budget_reset_timezone ?? 'UTC') !== (localSettings.finance_budget_reset_timezone ?? 'UTC');
+      (baseline.finance_budget_reset_timezone ?? 'UTC') !== (localSettings.finance_budget_reset_timezone ?? 'UTC') ||
+      (baseline.chamber_light_auto_off_enabled ?? false) !== (localSettings.chamber_light_auto_off_enabled ?? false) ||
+      (baseline.chamber_light_auto_off_minutes ?? 30) !== (localSettings.chamber_light_auto_off_minutes ?? 30) ||
+      (baseline.chamber_light_flash_on_error_enabled ?? false) !==
+        (localSettings.chamber_light_flash_on_error_enabled ?? false) ||
+      (baseline.chamber_light_print_auto_off_enabled ?? false) !==
+        (localSettings.chamber_light_print_auto_off_enabled ?? false) ||
+      (baseline.chamber_light_print_auto_off_minutes ?? 10) !==
+        (localSettings.chamber_light_print_auto_off_minutes ?? 10) ||
+      (baseline.chamber_light_print_auto_off_first_layer_enabled ?? false) !==
+        (localSettings.chamber_light_print_auto_off_first_layer_enabled ?? false) ||
+      (baseline.chamber_light_turn_on_when_door_opens_enabled ?? true) !==
+        (localSettings.chamber_light_turn_on_when_door_opens_enabled ?? true);
 
     if (!hasChanges) {
       return;
@@ -1466,6 +1479,13 @@ export function SettingsPage() {
         library_disk_warning_gb: localSettings.library_disk_warning_gb,
         camera_light_mode: localSettings.camera_light_mode,
         camera_light_delay: localSettings.camera_light_delay,
+        chamber_light_auto_off_enabled: localSettings.chamber_light_auto_off_enabled,
+        chamber_light_auto_off_minutes: localSettings.chamber_light_auto_off_minutes,
+        chamber_light_flash_on_error_enabled: localSettings.chamber_light_flash_on_error_enabled,
+        chamber_light_print_auto_off_enabled: localSettings.chamber_light_print_auto_off_enabled,
+        chamber_light_print_auto_off_minutes: localSettings.chamber_light_print_auto_off_minutes,
+        chamber_light_print_auto_off_first_layer_enabled: localSettings.chamber_light_print_auto_off_first_layer_enabled,
+        chamber_light_turn_on_when_door_opens_enabled: localSettings.chamber_light_turn_on_when_door_opens_enabled,
         preferred_slicer: localSettings.preferred_slicer,
         slice_engine: localSettings.slice_engine,
         open_in_slicer: localSettings.open_in_slicer,
@@ -1708,6 +1728,7 @@ export function SettingsPage() {
     { tab: 'sensors', icon: Gauge, label: t('settings.tabs.sensors'), extra: countBadge(haSensorCount) },
     { tab: 'notifications', icon: Bell, label: t('settings.tabs.notifications'), extra: countBadge(notificationProviders?.length ?? 0) },
     { tab: 'queue', icon: ListOrdered, label: t('settings.tabs.queue', 'Workflow') },
+    { tab: 'automation', icon: Cog, label: t('settings.tabs.automation', 'Automation') },
     { tab: 'filament', icon: Cylinder, label: t('settings.tabs.filament') },
     { tab: 'camera', icon: Video, label: t('settings.tabs.camera') },
     { tab: 'network', icon: Wifi, label: t('settings.tabs.network'), extra: statusDot(!!mqttStatus?.enabled) },
@@ -3079,6 +3100,155 @@ export function SettingsPage() {
         </div>
       </div>
       </>
+      )}
+
+      {/* Automation Tab */}
+      {activeTab === 'automation' && localSettings && (
+      <div className="flex flex-col lg:flex-row gap-6">
+        <div className="flex-1 lg:max-w-xl space-y-3">
+          <Card id="card-chamber-light-auto-off">
+            <CardHeader>
+              <h2 className="text-lg font-semibold text-white flex items-center gap-2">
+                <PowerOff className="w-5 h-5 text-yellow-400" />
+                Chamber Light Automation
+              </h2>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-sm text-bambu-gray">
+                Control supported chamber lights automatically across the farm.
+              </p>
+
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-white">Idle light auto-off</p>
+                  <p className="text-sm text-bambu-gray">
+                    Turns lights off after a printer has been idle with the light left on.
+                  </p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={localSettings.chamber_light_auto_off_enabled ?? false}
+                    onChange={(e) => updateSetting('chamber_light_auto_off_enabled', e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-bambu-dark-tertiary peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-bambu-green"></div>
+                </label>
+              </div>
+
+              {localSettings.chamber_light_auto_off_enabled && (
+                <div>
+                  <label className="block text-sm text-bambu-gray mb-1">
+                    Idle timeout
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min="1"
+                      max="240"
+                      value={localSettings.chamber_light_auto_off_minutes ?? 30}
+                      onChange={(e) => updateSetting('chamber_light_auto_off_minutes', Math.max(1, Math.min(240, parseInt(e.target.value, 10) || 30)))}
+                      className="w-24 px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none"
+                    />
+                    <span className="text-sm text-bambu-gray">minutes</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="border-t border-bambu-dark-tertiary pt-3 flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-white">Turn on when door opens</p>
+                  <p className="text-sm text-bambu-gray">
+                    Restores the chamber light when someone opens a supported printer door.
+                  </p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={localSettings.chamber_light_turn_on_when_door_opens_enabled ?? true}
+                    onChange={(e) => updateSetting('chamber_light_turn_on_when_door_opens_enabled', e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-bambu-dark-tertiary peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-bambu-green"></div>
+                </label>
+              </div>
+
+              <div className="border-t border-bambu-dark-tertiary pt-3 flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-white">Early-print light auto-off</p>
+                  <p className="text-sm text-bambu-gray">
+                    Farm-wide setting for turning lights off after the inspection window.
+                  </p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={localSettings.chamber_light_print_auto_off_enabled ?? false}
+                    onChange={(e) => updateSetting('chamber_light_print_auto_off_enabled', e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-bambu-dark-tertiary peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-bambu-green"></div>
+                </label>
+              </div>
+
+              {localSettings.chamber_light_print_auto_off_enabled && (
+                <div>
+                  <label className="block text-sm text-bambu-gray mb-1">
+                    Inspection window
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min="1"
+                      max="240"
+                      value={localSettings.chamber_light_print_auto_off_minutes ?? 10}
+                      onChange={(e) => updateSetting('chamber_light_print_auto_off_minutes', Math.max(1, Math.min(240, parseInt(e.target.value, 10) || 10)))}
+                      className="w-24 px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none"
+                    />
+                    <span className="text-sm text-bambu-gray">minutes after print start</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-white">Turn off after first layer</p>
+                  <p className="text-sm text-bambu-gray">
+                    Turns lights off once the printer reports layer 2 or later.
+                  </p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={localSettings.chamber_light_print_auto_off_first_layer_enabled ?? false}
+                    onChange={(e) => updateSetting('chamber_light_print_auto_off_first_layer_enabled', e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-bambu-dark-tertiary peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-bambu-green"></div>
+                </label>
+              </div>
+
+              <div className="border-t border-bambu-dark-tertiary pt-3 flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-white">Error light flashing</p>
+                  <p className="text-sm text-bambu-gray">
+                    Farm-wide setting for flashing supported chamber lights until the error clears or the door opens.
+                  </p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={localSettings.chamber_light_flash_on_error_enabled ?? false}
+                    onChange={(e) => updateSetting('chamber_light_flash_on_error_enabled', e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-bambu-dark-tertiary peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-bambu-green"></div>
+                </label>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
       )}
 
       {/* Network Tab */}

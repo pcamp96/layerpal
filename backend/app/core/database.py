@@ -4192,6 +4192,11 @@ async def _run_migrations(conn):
     # Migration: Add awaiting_plate_clear column to printers (#961)
     await _safe_execute(conn, "ALTER TABLE printers ADD COLUMN awaiting_plate_clear BOOLEAN DEFAULT FALSE NOT NULL")
 
+    # Downstream: optional per-printer override for chamber light error flashes.
+    await _safe_execute(conn, "ALTER TABLE printers ADD COLUMN chamber_light_flash_on_error BOOLEAN")
+    # Downstream: optional per-printer override for print-start chamber light auto-off.
+    await _safe_execute(conn, "ALTER TABLE printers ADD COLUMN chamber_light_print_auto_off BOOLEAN")
+
     # Migration: Add REST/Webhook smart plug fields
     await _safe_execute(conn, "ALTER TABLE smart_plugs ADD COLUMN rest_on_url VARCHAR(500)")
     await _safe_execute(conn, "ALTER TABLE smart_plugs ADD COLUMN rest_on_body TEXT")
@@ -6141,6 +6146,13 @@ async def _run_migrations(conn):
     # Migration (LayerPal): the printer driver each printer uses. Every printer
     # before this was a Bambu printer, which the default records.
     await _safe_execute(conn, "ALTER TABLE printers ADD COLUMN vendor VARCHAR(32) NOT NULL DEFAULT 'bambu'")
+    # FlashForge printers added before vendors existed were told apart by model
+    # name; move them onto the FlashForge driver. Idempotent.
+    await _safe_execute(
+        conn,
+        "UPDATE printers SET vendor = 'flashforge' WHERE vendor = 'bambu' "
+        "AND REPLACE(UPPER(model), ' ', '') LIKE '%CREATOR5PRO%'",
+    )
 
     await _backfill_archive_run_photos(conn)
     await _migrate_h3c_queue_tray_ids(conn)

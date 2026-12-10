@@ -78,7 +78,7 @@ async def test_a_print_speed_mode_outside_1_to_4_is_refused_as_invalid(
     client = MagicMock()
 
     with patch("backend.app.api.routes.printers.printer_manager") as pm:
-        pm.get_client.return_value = client
+        pm.get_driver.return_value = client
         response = await async_client.post(f"/api/v1/printers/{printer.id}/print-speed", params={"mode": mode})
 
     assert response.status_code == 422, response.text

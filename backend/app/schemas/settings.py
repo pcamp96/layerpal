@@ -319,6 +319,40 @@ class AppSettings(BaseModel):
         description="Camera view mode: 'window' opens in new browser window, 'embedded' shows overlay on main screen",
     )
 
+    # Chamber light automation
+    chamber_light_auto_off_enabled: bool = Field(
+        default=False,
+        description="Automatically turn chamber lights off after a printer sits idle with the light on",
+    )
+    chamber_light_auto_off_minutes: int = Field(
+        default=30,
+        ge=1,
+        le=240,
+        description="Minutes a chamber light may remain on while the printer is idle before Bambuddy turns it off",
+    )
+    chamber_light_flash_on_error_enabled: bool = Field(
+        default=False,
+        description="Default setting for flashing supported chamber lights when a printer reports a new error",
+    )
+    chamber_light_print_auto_off_enabled: bool = Field(
+        default=False,
+        description="Default setting for turning supported chamber lights off after the first minutes of a print",
+    )
+    chamber_light_print_auto_off_minutes: int = Field(
+        default=10,
+        ge=1,
+        le=240,
+        description="Minutes a chamber light may remain on after a print starts before Bambuddy turns it off",
+    )
+    chamber_light_print_auto_off_first_layer_enabled: bool = Field(
+        default=False,
+        description="Turn supported chamber lights off after the first layer completes",
+    )
+    chamber_light_turn_on_when_door_opens_enabled: bool = Field(
+        default=True,
+        description="Turn supported chamber lights on when a printer door opens",
+    )
+
     # Preferred slicer application (server-side / API sidecar slicer)
     preferred_slicer: str = Field(
         default="bambu_studio",
@@ -833,6 +867,13 @@ class AppSettingsUpdate(BaseModel):
     # has no more to spare.
     camera_light_delay: float | None = Field(default=None, ge=0, le=5)
     model_dispatch_order: Literal["fewest_hours", "most_hours", "least_recently_used", "priority"] | None = None
+    chamber_light_auto_off_enabled: bool | None = None
+    chamber_light_auto_off_minutes: int | None = Field(default=None, ge=1, le=240)
+    chamber_light_flash_on_error_enabled: bool | None = None
+    chamber_light_print_auto_off_enabled: bool | None = None
+    chamber_light_print_auto_off_minutes: int | None = Field(default=None, ge=1, le=240)
+    chamber_light_print_auto_off_first_layer_enabled: bool | None = None
+    chamber_light_turn_on_when_door_opens_enabled: bool | None = None
     preferred_slicer: str | None = None
     open_in_slicer: str | None = None
     slice_engine: str | None = None

@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { X, RefreshCw, AlertTriangle, Maximize2, Minimize2, GripVertical, WifiOff, ZoomIn, ZoomOut, Fullscreen, Minimize, Stethoscope, ExternalLink } from 'lucide-react';
-import { api, getAuthToken, withStreamToken } from '../api/client';
+import { api, getAuthToken, getStreamToken, withStreamToken } from '../api/client';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { ChamberLight } from './icons/ChamberLight';
@@ -54,7 +54,7 @@ export function EmbeddedCameraViewer({ printerId, printerName, viewerIndex = 0, 
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
-  const { hasPermission } = useAuth();
+  const { hasPermission, authEnabled, user } = useAuth();
 
   // Printer-specific storage key
   const storageKey = `${STORAGE_KEY_PREFIX}${printerId}`;
@@ -150,6 +150,17 @@ export function EmbeddedCameraViewer({ printerId, printerName, viewerIndex = 0, 
     refetchInterval: 30000,
     enabled: printerId > 0,
   });
+  const { data: streamTokenData } = useQuery({
+    queryKey: ['camera-stream-token', user?.id ?? null],
+    queryFn: () => api.getCameraStreamToken(),
+    enabled: printerId > 0 && (authEnabled ? !!user : true),
+    staleTime: 50 * 60 * 1000,
+  });
+  const streamTokenValue = streamTokenData?.token ?? getStreamToken();
+  const capabilities = status?.capabilities ?? {
+    can_chamber_light: true,
+    can_skip_objects: true,
+  };
 
   // Chamber light mutation with optimistic update
   const chamberLightMutation = useMutation({
@@ -584,7 +595,12 @@ export function EmbeddedCameraViewer({ printerId, printerName, viewerIndex = 0, 
     }
   }, [isDragging, isResizing, dragOffset, minY]);
 
-  const streamUrl = withStreamToken(`/api/v1/printers/${printerId}/camera/stream?fps=15&t=${imageKey}&viewer=${viewerId}`);
+  const waitingForStreamToken = authEnabled && !streamTokenValue;
+  const appendStreamToken = (url: string) =>
+    streamTokenValue ? `${url}&token=${encodeURIComponent(streamTokenValue)}` : withStreamToken(url);
+  const streamUrl = waitingForStreamToken
+    ? ''
+    : appendStreamToken(`/api/v1/printers/${printerId}/camera/stream?fps=15&t=${imageKey}&viewer=${viewerId}`);
   // The img gets its src from here, at commit, never from a prop (#3431).
   const attachImg = useStreamImgRef(imgRef, streamUrl);
 
@@ -611,28 +627,32 @@ export function EmbeddedCameraViewer({ printerId, printerName, viewerIndex = 0, 
           <span className="truncate">{printer?.name || printerName}</span>
         </div>
         <div className="flex items-center gap-1 no-drag">
-          <button
-            onClick={() => chamberLightMutation.mutate(!status?.chamber_light)}
-            disabled={!status?.connected || chamberLightMutation.isPending || !hasPermission('printers:control')}
-            className={`p-1 rounded disabled:opacity-50 ${status?.chamber_light ? 'bg-yellow-500/20 hover:bg-yellow-500/30' : 'hover:bg-bambu-dark-tertiary'}`}
-            title={!hasPermission('printers:control') ? t('printers.permission.noControl') : t('camera.chamberLight')}
-          >
-            <ChamberLight on={status?.chamber_light ?? false} className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setShowSkipObjectsModal(true)}
-            disabled={!isPrintingWithObjects || !hasPermission('printers:control')}
-            className={`p-1 rounded disabled:opacity-50 ${isPrintingWithObjects && hasPermission('printers:control') ? 'hover:bg-bambu-dark-tertiary' : ''}`}
-            title={
-              !hasPermission('printers:control')
-                ? t('printers.permission.noControl')
-                : !isPrintingWithObjects
-                  ? t('printers.skipObjects.onlyWhilePrinting')
-                  : t('printers.skipObjects.tooltip')
-            }
-          >
-            <SkipObjectsIcon className="w-3.5 h-3.5 text-bambu-gray" />
-          </button>
+          {capabilities.can_chamber_light && (
+            <button
+              onClick={() => chamberLightMutation.mutate(!status?.chamber_light)}
+              disabled={!status?.connected || chamberLightMutation.isPending || !hasPermission('printers:control')}
+              className={`p-1 rounded disabled:opacity-50 ${status?.chamber_light ? 'bg-yellow-500/20 hover:bg-yellow-500/30' : 'hover:bg-bambu-dark-tertiary'}`}
+              title={!hasPermission('printers:control') ? t('printers.permission.noControl') : t('camera.chamberLight')}
+            >
+              <ChamberLight on={status?.chamber_light ?? false} className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {capabilities.can_skip_objects && (
+            <button
+              onClick={() => setShowSkipObjectsModal(true)}
+              disabled={!isPrintingWithObjects || !hasPermission('printers:control')}
+              className={`p-1 rounded disabled:opacity-50 ${isPrintingWithObjects && hasPermission('printers:control') ? 'hover:bg-bambu-dark-tertiary' : ''}`}
+              title={
+                !hasPermission('printers:control')
+                  ? t('printers.permission.noControl')
+                  : !isPrintingWithObjects
+                    ? t('printers.skipObjects.onlyWhilePrinting')
+                    : t('printers.skipObjects.tooltip')
+              }
+            >
+              <SkipObjectsIcon className="w-3.5 h-3.5 text-bambu-gray" />
+            </button>
+          )}
           <button
             onClick={refresh}
             disabled={streamLoading || isReconnecting}
@@ -745,25 +765,27 @@ export function EmbeddedCameraViewer({ printerId, printerName, viewerIndex = 0, 
               </div>
             </div>
           )}
-          <img
-            ref={attachImg}
-            key={imageKey}
-            alt="Camera stream"
-            className="max-w-full max-h-full object-contain select-none"
-            style={{
-              transform: `scale(${zoomLevel}) translate(${panOffset.x / zoomLevel}px, ${panOffset.y / zoomLevel}px) rotate(${printer?.camera_rotation || 0}deg)`,
-              ...(sideways
-                ? videoArea
-                  ? { maxWidth: videoArea.height, maxHeight: videoArea.width }
-                  : { maxWidth: '100%', maxHeight: '100%' }
-                : {}),
-              cursor: zoomLevel > 1 ? (isPanning ? 'grabbing' : 'grab') : 'default',
-            }}
-            onError={handleStreamError}
-            onLoad={handleStreamLoad}
-            onMouseDown={handleImageMouseDown}
-            draggable={false}
-          />
+          {!waitingForStreamToken && (
+            <img
+              ref={attachImg}
+              key={imageKey}
+              alt="Camera stream"
+              className="max-w-full max-h-full object-contain select-none"
+              style={{
+                transform: `scale(${zoomLevel}) translate(${panOffset.x / zoomLevel}px, ${panOffset.y / zoomLevel}px) rotate(${printer?.camera_rotation || 0}deg)`,
+                ...(sideways
+                  ? videoArea
+                    ? { maxWidth: videoArea.height, maxHeight: videoArea.width }
+                    : { maxWidth: '100%', maxHeight: '100%' }
+                  : {}),
+                cursor: zoomLevel > 1 ? (isPanning ? 'grabbing' : 'grab') : 'default',
+              }}
+              onError={handleStreamError}
+              onLoad={handleStreamLoad}
+              onMouseDown={handleImageMouseDown}
+              draggable={false}
+            />
+          )}
 
           {/* Zoom controls */}
           <div className="absolute bottom-2 left-2 flex items-center gap-1 bg-black/60 rounded px-1.5 py-1 no-drag">

@@ -1661,6 +1661,78 @@ class TestNotificationVariableFallbacks:
         assert "1h" in captured_variables["duration"]
 
     @pytest.mark.asyncio
+    async def test_duration_uses_raw_print_duration_when_archive_missing(self, service):
+        """FlashForge no-archive notifications should still report elapsed print time."""
+        mock_db = AsyncMock()
+        mock_provider = MagicMock()
+        mock_provider.id = 1
+
+        captured_variables: dict = {}
+
+        async def capture_build(db, event_type, variables):
+            captured_variables.update(variables)
+            return ("Test", "Test")
+
+        with (
+            patch.object(service, "_get_providers_for_event", new_callable=AsyncMock) as mock_get,
+            patch.object(service, "_send_to_providers", new_callable=AsyncMock),
+            patch.object(service, "_build_message_from_template", side_effect=capture_build),
+            patch("backend.app.api.routes.settings.get_setting", new_callable=AsyncMock, return_value=None),
+        ):
+            mock_get.return_value = [mock_provider]
+
+            await service.on_print_complete(
+                printer_id=1,
+                printer_name="Creator 5 Pro",
+                status="completed",
+                data={
+                    "subtask_name": "flashforge_print",
+                    "raw_data": {"print_duration_seconds": 7800},
+                },
+                db=mock_db,
+                archive_data=None,
+            )
+
+        assert captured_variables["duration"] != "Unknown"
+        assert "2h" in captured_variables["duration"]
+        assert "10m" in captured_variables["duration"]
+
+    @pytest.mark.asyncio
+    async def test_print_complete_adds_tokenized_snapshot_url(self, service):
+        """Completion notifications should expose an auth-safe snapshot image URL."""
+        mock_db = AsyncMock()
+        mock_provider = MagicMock()
+        mock_provider.id = 1
+
+        captured_variables: dict = {}
+
+        async def capture_build(db, event_type, variables):
+            captured_variables.update(variables)
+            return ("Test", "Test")
+
+        with (
+            patch.object(service, "_get_providers_for_event", new_callable=AsyncMock) as mock_get,
+            patch.object(service, "_send_to_providers", new_callable=AsyncMock),
+            patch.object(service, "_build_message_from_template", side_effect=capture_build),
+            patch("backend.app.api.routes.settings.get_setting", new_callable=AsyncMock, return_value="http://b.local"),
+            patch("backend.app.core.auth.create_camera_stream_token", new_callable=AsyncMock, return_value="tok 123"),
+        ):
+            mock_get.return_value = [mock_provider]
+
+            await service.on_print_complete(
+                printer_id=7,
+                printer_name="Creator 5 Pro",
+                status="completed",
+                data={"subtask_name": "flashforge_print"},
+                db=mock_db,
+                archive_data=None,
+            )
+
+        assert captured_variables["snapshot_url"].startswith("http://b.local/api/v1/printers/7/camera/snapshot?")
+        assert "token=tok%20123" in captured_variables["snapshot_url"]
+        assert "ts=" in captured_variables["snapshot_url"]
+
+    @pytest.mark.asyncio
     async def test_duration_unknown_when_both_time_fields_missing(self, service):
         """#1198: with neither actual nor estimated time available the duration
         variable surfaces the existing 'Unknown' fallback."""

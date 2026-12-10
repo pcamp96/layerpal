@@ -2098,6 +2098,7 @@ export default {
       queue: '工作流程',
       queueDispatch: '佇列與分派',
       queuePipelines: '管線',
+      automation: '自動化',
       filament: '耗材',
       camera: '攝影機',
       network: '網路',
@@ -3480,6 +3481,8 @@ export default {
     listingTimedOut: '印表機有回應，但列出此資料夾耗時過長（慢速 SD 卡上的大型資料夾）。請稍後再試。',
     loadingFiles: '載入檔案中...',
     failedToLoad: '載入檔案失敗',
+    sizeUnavailable: "大小無法使用",
+    limitedCapabilities: "此印表機透過 LAN 只提供唯讀檔案清單。下載、刪除和預覽操作無法使用。",
     toast: {
       filesDeleted: '已刪除 {{count}} 個檔案',
       deleteFailed: '刪除失敗：{{error}}',
@@ -7857,6 +7860,16 @@ export default {
         warn_unsigned: '執行 Bambuddy 的 Python 沒有程式碼簽章，macOS 因此無法將本地網路權限繫結到任何身分，會靜默丟棄所有連往印表機的連線——既沒有錯誤，也不會出現授權提示。請執行會完成簽章的 Bambuddy 更新指令碼 (install/update_macos.sh)，然後重新啟動 Bambuddy。直譯器：{{executable}}',
         warn_permission: '若印表機已開機且可透過此位址連線，請開啟 系統設定 > 隱私權與安全性 > 本地網路，確認 Bambuddy 使用的 Python 已啟用。未啟用時 macOS 會靜默丟棄本地連線，而且更新 Python 可能不會保留原有授權。',
       },
+      port_flashforge_api: {
+        title: "FlashForge 本機 API（8898）",
+        pass: "可連線 — Bambuddy 可以透過 FlashForge LAN API 與印表機通訊。",
+        fail: "無法連線到連接埠 8898。印表機可能已關機、IP 位址不同，或防火牆封鎖了 FlashForge LAN API。",
+      },
+      port_flashforge_camera: {
+        title: "FlashForge 攝影機（MJPEG 8080）",
+        pass: "可連線 — 攝影機串流應可正常運作。",
+        warn: "無法連線到連接埠 8080。監控和列印可能仍可運作，但即時攝影機畫面無法使用。",
+      },
       network_mode: {
         title: '容器網路模式',
         genericRuntime: '容器',
@@ -7887,6 +7900,18 @@ export default {
         pass: '開發者模式已啟用。',
         fail: '印表機上的開發者模式已關閉。請在印表機的 LAN 設定中啟用它 — 並按 OK 確認。否則列印將無法開始。',
         skip: '無法檢查 — 需要與印表機的即時連線。',
+      },
+      flashforge_auth: {
+        title: "FlashForge 裝置金鑰",
+        pass: "印表機已接受儲存的序號和裝置金鑰。",
+        fail: "印表機可連線，但拒絕了儲存的認證。請從印表機 LAN 頁面重新複製裝置金鑰，並在 Bambuddy 中更新此印表機。",
+        skip: "未檢查 — 無法連線到 FlashForge 本機 API。",
+      },
+      flashforge_polling: {
+        title: "Bambuddy 輪詢連線",
+        pass: "Bambuddy 正在從 FlashForge 本機 API 接收印表機狀態。",
+        fail: "Bambuddy 目前未接收印表機狀態。請檢查儲存的 IP 位址、序號和裝置金鑰，必要時重新啟動印表機監視器。",
+        skip: "未檢查 — 此印表機監視器尚未執行。",
       },
       printer_publishing: {
         title: '印表機正在發佈狀態',

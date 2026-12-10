@@ -2098,6 +2098,7 @@ export default {
       queue: 'Flusso',
       queueDispatch: 'Coda e Dispatch',
       queuePipelines: 'Pipeline',
+      automation: 'Automazione',
       filament: 'Filamento',
       camera: 'Telecamera',
       network: 'Rete',
@@ -3480,6 +3481,8 @@ export default {
     listingTimedOut: "La stampante risponde, ma l'elenco di questa cartella richiede troppo tempo (una cartella grande su una scheda SD lenta). Riprova tra un momento.",
     loadingFiles: 'Caricamento file...',
     failedToLoad: 'Caricamento file fallito',
+    sizeUnavailable: "Dimensione non disponibile",
+    limitedCapabilities: "Questa stampante espone via LAN solo un elenco file in sola lettura. Download, eliminazione e anteprima non sono disponibili.",
     toast: {
       filesDeleted: 'Eliminati {{count}} file',
       deleteFailed: 'Eliminazione fallita: {{error}}',
@@ -7859,6 +7862,16 @@ export default {
         warn_unsigned: 'Il Python che esegue Bambuddy non ha una firma del codice, quindi macOS non ha nulla a cui associare l’autorizzazione « Rete locale » e scarta in silenzio ogni connessione alla stampante, senza errori e senza richiesta. Esegui lo script di aggiornamento di Bambuddy (install/update_macos.sh), che lo firma, poi riavvia Bambuddy. Interprete: {{executable}}',
         warn_permission: 'Se la stampante è accesa e raggiungibile a questo indirizzo, apri Impostazioni di Sistema > Privacy e sicurezza > Rete locale e verifica che il Python di Bambuddy sia abilitato. In caso contrario macOS scarta le connessioni locali in silenzio, e un aggiornamento di Python può lasciare indietro la vecchia autorizzazione.',
       },
+      port_flashforge_api: {
+        title: "API locale FlashForge (8898)",
+        pass: "Raggiungibile — Bambuddy può comunicare con la stampante tramite l’API LAN di FlashForge.",
+        fail: "La porta 8898 non è raggiungibile. La stampante è spenta, usa un indirizzo IP diverso o un firewall blocca l’API LAN di FlashForge.",
+      },
+      port_flashforge_camera: {
+        title: "Fotocamera FlashForge (MJPEG 8080)",
+        pass: "Raggiungibile — lo stream della fotocamera dovrebbe funzionare.",
+        warn: "La porta 8080 non è raggiungibile. Monitoraggio e stampa potrebbero funzionare comunque, ma la vista live della fotocamera no.",
+      },
       network_mode: {
         title: 'Modalità di rete del container',
         genericRuntime: 'un container',
@@ -7889,6 +7902,18 @@ export default {
         pass: 'La modalità sviluppatore è attivata.',
         fail: 'La modalità sviluppatore è DISATTIVATA sulla stampante. Attivala nelle impostazioni LAN della stampante — e conferma con OK. Senza di essa le stampe non verranno avviate.',
         skip: 'Impossibile verificare — richiede una connessione attiva alla stampante.',
+      },
+      flashforge_auth: {
+        title: "Chiave dispositivo FlashForge",
+        pass: "La stampante ha accettato il numero di serie e la chiave dispositivo salvati.",
+        fail: "La stampante è raggiungibile, ma ha rifiutato le credenziali salvate. Ricopia la chiave dispositivo dalla pagina LAN della stampante e aggiorna questa stampante in Bambuddy.",
+        skip: "Non verificato — l’API locale FlashForge non è raggiungibile.",
+      },
+      flashforge_polling: {
+        title: "Connessione di polling Bambuddy",
+        pass: "Bambuddy sta ricevendo lo stato della stampante dall’API locale FlashForge.",
+        fail: "Bambuddy non sta ricevendo lo stato della stampante in questo momento. Controlla indirizzo IP salvato, numero di serie e chiave dispositivo, quindi riavvia il monitor della stampante se necessario.",
+        skip: "Non verificato — questo monitor della stampante non è ancora in esecuzione.",
       },
       printer_publishing: {
         title: 'La stampante pubblica lo stato',

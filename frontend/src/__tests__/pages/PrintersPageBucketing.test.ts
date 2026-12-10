@@ -7,9 +7,9 @@
  * printer card kept showing "1 problem" forever even after the HMS list was
  * empty, until the next print started.
  *
- * The fix: FAILED-without-HMS is bucketed as "finished" (same operator
- * meaning: print ended, plate may need clearing). FAILED-with-HMS still
- * counts as a problem because there's a real fault to investigate.
+ * The fix: FAILED-without-HMS is bucketed as "idle" / available (same farm
+ * meaning as FINISH: not currently running). FAILED-with-HMS still counts as
+ * a problem because there's a real fault to investigate.
  *
  * Mirrors the classifyPrinterStatus helper in PrintersPage.tsx as an inline
  * copy so this test doesn't need it exported. The HMS filter is the real one:
@@ -25,7 +25,7 @@ type Status = {
   hms_errors?: HMSError[];
 };
 
-type Bucket = 'printing' | 'paused' | 'finished' | 'idle' | 'offline' | 'error';
+type Bucket = 'printing' | 'paused' | 'idle' | 'offline' | 'error';
 
 function classifyPrinterStatus(status: Status | undefined): Bucket {
   if (!status?.connected) return 'offline';
@@ -34,20 +34,20 @@ function classifyPrinterStatus(status: Status | undefined): Bucket {
   switch (status.state) {
     case 'RUNNING': return 'printing';
     case 'PAUSE': return 'paused';
-    case 'FINISH': return 'finished';
-    case 'FAILED': return 'finished';
+    case 'FINISH': return 'idle';
+    case 'FAILED': return 'idle';
     default: return 'idle';
   }
 }
 
 describe('FAILED-without-HMS bucketing', () => {
-  it('classifies FAILED with no HMS errors as "finished" (post-cancel terminal state, not a problem)', () => {
+  it('classifies FAILED with no HMS errors as "idle" / available (post-cancel terminal state, not a problem)', () => {
     const cancelledPrinter: Status = {
       connected: true,
       state: 'FAILED',
       hms_errors: [],
     };
-    expect(classifyPrinterStatus(cancelledPrinter)).toBe('finished');
+    expect(classifyPrinterStatus(cancelledPrinter)).toBe('idle');
   });
 
   it('classifies FAILED + active known HMS as "error"', () => {
@@ -59,14 +59,14 @@ describe('FAILED-without-HMS bucketing', () => {
     expect(classifyPrinterStatus(reallyFailedPrinter)).toBe('error');
   });
 
-  it('classifies FAILED + only unknown HMS as "finished" (unknown codes are not "real" problems by our taxonomy)', () => {
+  it('classifies FAILED + only unknown HMS as "idle" / available (unknown codes are not "real" problems by our taxonomy)', () => {
     const cancelEcho: Status = {
       connected: true,
       state: 'FAILED',
       // The H2S post-cancel echo 0C00-0100-0002-001B: Bambu lists it with no text.
       hms_errors: [{ code: '0x2001b', attr: 0x0C00_0100, severity: 2, full_code: '0C0001000002001B', description: null }],
     };
-    expect(classifyPrinterStatus(cancelEcho)).toBe('finished');
+    expect(classifyPrinterStatus(cancelEcho)).toBe('idle');
   });
 
   it('classifies PAUSE + uncataloged HMS WITH actions as "error" (#1840: H2C 0500_809C carries actions but isnt in the bundled catalog)', () => {
@@ -83,9 +83,9 @@ describe('FAILED-without-HMS bucketing', () => {
     expect(classifyPrinterStatus(h2cActionableFault)).toBe('error');
   });
 
-  it('classifies FINISH as "finished" (unchanged baseline)', () => {
+  it('classifies FINISH as "idle" / available', () => {
     const completedPrinter: Status = { connected: true, state: 'FINISH' };
-    expect(classifyPrinterStatus(completedPrinter)).toBe('finished');
+    expect(classifyPrinterStatus(completedPrinter)).toBe('idle');
   });
 
   it('classifies disconnected printer as "offline" (HMS / state irrelevant)', () => {

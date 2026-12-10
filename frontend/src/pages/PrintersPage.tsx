@@ -238,7 +238,6 @@ const STATUS_FILTER_OPTIONS = [
   { value: 'printing', labelKey: 'printers.status.printing' },
   { value: 'paused', labelKey: 'printers.status.paused' },
   { value: 'idle', labelKey: 'printers.status.idle' },
-  { value: 'finished', labelKey: 'printers.status.finished' },
   { value: 'error', labelKey: 'printers.status.error' },
   { value: 'offline', labelKey: 'printers.status.offline' },
 ] as const;
@@ -1265,7 +1264,6 @@ function StatusSummaryBar({ printers }: { printers: Printer[] | undefined }) {
   const { counts, nextFinish } = useMemo(() => {
     let printing = 0;
     let paused = 0;
-    let finished = 0;
     let idle = 0;
     let offline = 0;
     let loading = 0;
@@ -1303,18 +1301,18 @@ function StatusSummaryBar({ printers }: { printers: Printer[] | undefined }) {
             paused++;
             break;
           case 'FINISH':
-            finished++;
+            idle++;
             break;
           case 'FAILED':
             // FAILED is the printer's terminal gcode_state after a print stops —
             // including user cancellations, where there's no actual fault. Only
             // count it as a "problem" when an HMS error is also active; otherwise
-            // it's just a print that ended unsuccessfully and the plate needs
-            // clearing (same as FINISH from the operator's perspective).
+            // it's available for the next job from the farm dashboard's
+            // perspective, same as FINISH.
             if (knownHmsCount > 0) {
               // Already counted above
             } else {
-              finished++;
+              idle++;
             }
             break;
           default:
@@ -1325,7 +1323,7 @@ function StatusSummaryBar({ printers }: { printers: Printer[] | undefined }) {
     });
 
     return {
-      counts: { printing, paused, finished, idle, offline, loading, error, total: (printers?.length || 0) },
+      counts: { printing, paused, idle, offline, loading, error, total: (printers?.length || 0) },
       nextFinish: nextPrinterName && nextRemainingMin ? { name: nextPrinterName, remainingMin: nextRemainingMin, progress: nextProgress } : null,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1336,7 +1334,6 @@ function StatusSummaryBar({ printers }: { printers: Printer[] | undefined }) {
   const badges: { count: number; dot: string; label: string }[] = [
     { count: counts.printing, dot: 'bg-bambu-green animate-pulse', label: t('printers.status.printing').toLowerCase() },
     { count: counts.paused, dot: 'bg-status-warning', label: t('printers.status.paused', 'paused').toLowerCase() },
-    { count: counts.finished, dot: 'bg-blue-400', label: t('printers.status.finished', 'finished').toLowerCase() },
     { count: counts.idle, dot: counts.idle > 0 ? 'bg-bambu-green' : 'bg-gray-500', label: t('printers.status.available').toLowerCase() },
     { count: counts.error, dot: 'bg-status-error', label: t('printers.status.problem').toLowerCase() },
     { count: counts.offline, dot: 'bg-gray-400', label: t('printers.status.offline').toLowerCase() },
@@ -1530,6 +1527,7 @@ function IndicatorControlPopover({
   }, [popoverWidth, popoverHeight]);
 
   const showCustomInput = unit !== undefined;
+  const customInputLabel = `${title.replace(/^Set\s+/, '').replace(/\s+Temperatures?$/, '')} target temperature`;
   const submitCustom = () => {
     const value = Number(customValue);
     if (!Number.isFinite(value)) return;
@@ -1584,6 +1582,7 @@ function IndicatorControlPopover({
             >
               <input
                 type="number"
+                aria-label={customInputLabel}
                 min={customMin}
                 max={customMax}
                 step={customStep}
@@ -1668,6 +1667,7 @@ function NozzleTemperatureControlBox({
       >
         <input
           type="number"
+          aria-label={`${label} target temperature`}
           min={0}
           max={320}
           step={1}
@@ -1688,13 +1688,12 @@ function NozzleTemperatureControlBox({
   );
 }
 
-const STATUS_GROUP_ORDER: string[] = ['error', 'printing', 'paused', 'finished', 'idle', 'offline'];
+const STATUS_GROUP_ORDER: string[] = ['error', 'printing', 'paused', 'idle', 'offline'];
 
 const STATUS_GROUP_META: Record<string, { labelKey: string; dot: string }> = {
   error:    { labelKey: 'printers.status.problem',   dot: 'bg-status-error' },
   printing: { labelKey: 'printers.status.printing',  dot: 'bg-bambu-green animate-pulse' },
   paused:   { labelKey: 'printers.status.paused',    dot: 'bg-status-warning' },
-  finished: { labelKey: 'printers.status.finished',  dot: 'bg-blue-400' },
   idle:     { labelKey: 'printers.status.idle',       dot: 'bg-bambu-green' },
   offline:  { labelKey: 'printers.status.offline',   dot: 'bg-gray-400' },
 };
@@ -1709,12 +1708,12 @@ function classifyPrinterStatus(
   switch (status.state) {
     case 'RUNNING': return 'printing';
     case 'PAUSE':   return 'paused';
-    case 'FINISH':  return 'finished';
+    case 'FINISH':  return 'idle';
     // FAILED without an active HMS error is the printer's terminal state after
-    // any unsuccessful end — including user-cancellations. Treat the same as
-    // FINISH for grouping/badging purposes; only escalate to "error" when an
-    // HMS code is actually attached (handled by the early-return above).
-    case 'FAILED':  return 'finished';
+    // any unsuccessful end — including user-cancellations. Treat it as
+    // available/idle for farm scheduling; only escalate to "error" when an HMS
+    // code is actually attached (handled by the early-return above).
+    case 'FAILED':  return 'idle';
     default:        return 'idle';
   }
 }
@@ -2700,6 +2699,28 @@ function PrinterCard({
   // Auto Power Off the printer is powered down exactly when the operator clears the
   // plate. Hiding the control there left no way to release the gate (#2864).
   const showClearPlateButton = needsPlateClear && !isPrintingOrPaused;
+  const capabilities = status?.capabilities ?? {
+    can_pause: true,
+    can_resume: true,
+    can_stop: true,
+    can_clear_errors: true,
+    can_chamber_light: true,
+    can_print_speed: true,
+    can_set_temperature: true,
+    can_airduct_mode: true,
+    can_bed_jog: true,
+    can_home_axes: true,
+    can_skip_objects: true,
+    can_dry_filament: true,
+    can_calibrate: true,
+    can_upload_files: true,
+    can_list_files: true,
+    can_download_files: true,
+    can_delete_files: true,
+    can_preview_files: true,
+    can_browse_files: true,
+    can_stream_camera: true,
+  };
   const activePrintName = status?.current_print && isPrintingOrPaused
     ? formatPrintName(status.subtask_name || status.current_print || null, status.gcode_file, t, activePlateLabel)
     : null;
@@ -4408,7 +4429,7 @@ function PrinterCard({
             {viewMode === 'compact' ? (
               (() => {
                 const hmsErrors = status.hms_errors ? filterKnownHMSErrors(status.hms_errors) : [];
-                const hasProblem = status.state === 'FAILED' || hmsErrors.length > 0;
+                const hasProblem = hmsErrors.length > 0;
                 const compactProgress = status.state === 'RUNNING' || status.state === 'PAUSE'
                   ? Math.max(0, Math.min(100, status.progress || 0))
                   : showClearPlateButton
@@ -4504,31 +4525,33 @@ function PrinterCard({
 
                   return (
                     <div className="p-2 bg-bambu-dark rounded-[10px] relative overflow-hidden">
-                      <button
-                        onClick={() => setShowSkipObjectsModal(true)}
-                        disabled={!canSkipObjects}
-                        className={`absolute top-2 right-2 p-1.5 rounded transition-colors z-10 ${
-                          canSkipObjects
-                            ? 'text-bambu-gray hover:text-white hover:bg-white/10'
-                            : 'text-bambu-gray/30 cursor-not-allowed'
-                        }`}
-                        title={
-                          !hasPermission('printers:control')
-                            ? t('printers.permission.noControl')
-                            : !isActivePrint
-                              ? t('printers.skipObjects.onlyWhilePrinting')
-                              : objectCount === 1
-                                ? t('printers.skipObjects.requiresMultiple')
-                                : t('printers.skipObjects.tooltip')
-                        }
-                      >
-                        <SkipObjectsIcon className="w-[var(--pc-i4,1rem)] h-[var(--pc-i4,1rem)]" />
-                        {objectsData && objectsData.skipped_count > 0 && (
-                          <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 flex items-center justify-center text-[length:var(--pc-t10,10px)] font-bold bg-red-500 text-white rounded-full">
-                            {objectsData.skipped_count}
-                          </span>
-                        )}
-                      </button>
+                      {capabilities.can_skip_objects && (
+                        <button
+                          onClick={() => setShowSkipObjectsModal(true)}
+                          disabled={!canSkipObjects}
+                          className={`absolute top-2 right-2 p-1.5 rounded transition-colors z-10 ${
+                            canSkipObjects
+                              ? 'text-bambu-gray hover:text-white hover:bg-white/10'
+                              : 'text-bambu-gray/30 cursor-not-allowed'
+                          }`}
+                          title={
+                            !hasPermission('printers:control')
+                              ? t('printers.permission.noControl')
+                              : !isActivePrint
+                                ? t('printers.skipObjects.onlyWhilePrinting')
+                                : objectCount === 1
+                                  ? t('printers.skipObjects.requiresMultiple')
+                                  : t('printers.skipObjects.tooltip')
+                          }
+                        >
+                          <SkipObjectsIcon className="w-[var(--pc-i4,1rem)] h-[var(--pc-i4,1rem)]" />
+                          {objectsData && objectsData.skipped_count > 0 && (
+                            <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 flex items-center justify-center text-[length:var(--pc-t10,10px)] font-bold bg-red-500 text-white rounded-full">
+                              {objectsData.skipped_count}
+                            </span>
+                          )}
+                        </button>
+                      )}
                       <div className="flex items-stretch gap-2">
                         <CoverImage
                           url={coverUrl}
@@ -4654,7 +4677,7 @@ function PrinterCard({
               const mountedHotend = trayLayout.rack && singleNozzleSlot?.id === 0 && typeof singleNozzleSlot.addr_id === 'number'
                 ? singleNozzleSlot.addr_id + 1
                 : null;
-              const canUseStatusControls = status.connected && hasPermission('printers:control');
+              const canUseStatusControls = status.connected && capabilities.can_set_temperature && hasPermission('printers:control');
               const statusControlTitle = canUseStatusControls ? undefined : t('printers.permission.noControl');
               const statusControlClass = `relative text-center px-2 py-1.5 bg-bambu-dark rounded-lg flex-1 flex flex-col justify-center items-center transition-colors ${
                 canUseStatusControls ? 'cursor-pointer hover:bg-bambu-dark-tertiary' : 'cursor-default opacity-80'
@@ -4743,7 +4766,13 @@ function PrinterCard({
                     {/* Nozzle temp - combined for dual nozzle */}
                     <div
                       className={statusControlClass}
-                      title={statusControlTitle}
+                      title={
+                        canUseStatusControls
+                          ? isDualNozzle
+                            ? "Set Nozzle Temperatures"
+                            : "Set Nozzle Temperature"
+                          : statusControlTitle
+                      }
                       onClick={() => canUseStatusControls && setStatusControlMenu(statusControlMenu === 'nozzle-temp' ? null : 'nozzle-temp')}
                     >
                       <button
@@ -5491,7 +5520,7 @@ function PrinterCard({
                     {regularAms.map((ams) => {
                       const sideBadge = amsSideBadge(ams.id, amsExtruderMap, amsSwitchInlet, ftsInstalled);
                       const cardAms3h = isAms3hUnit(ams);
-                      const cardLabel = getAmsLabel(ams.id, ams.ams_type);
+                      const cardLabel = getAmsLabel(ams.id, ams.ams_type, ams.module_type);
                       const slotIndexes = Array.from({ length: amsUnitSlotCount(ams) }, (_, slotIdx) => slotIdx);
                       // The AMS 3H dryer box around its two back-row slots, with the
                       // dryer's own humidity and temperature.
@@ -6174,13 +6203,13 @@ function PrinterCard({
                                 <AmsNameHoverCard
                                   ams={ams}
                                   printerId={printer.id}
-                                  label={getAmsLabel(ams.id)}
+                                  label={getAmsLabel(ams.id, undefined, ams.module_type)}
                                   amsLabels={amsLabels}
                                   canEdit={hasPermission('printers:update')}
                                   onSaved={refetchAmsLabels}
                                 >
                                   <span className="block truncate text-[length:var(--pc-t10,10px)] text-white font-medium cursor-default select-none">
-                                    {amsLabels?.[ams.id] || getAmsLabel(ams.id)}
+                                    {amsLabels?.[ams.id] || getAmsLabel(ams.id, undefined, ams.module_type)}
                                   </span>
                                 </AmsNameHoverCard>
                                 {sideBadge?.kind === 'inlet' ? (
@@ -6320,7 +6349,7 @@ function PrinterCard({
                                               material: tray?.tray_type ?? undefined,
                                               profile: filamentData.profile,
                                               color: filamentData.colorHex || '',
-                                              location: getAmsLabel(ams.id),
+                                              location: getAmsLabel(ams.id, undefined, ams.module_type),
                                             },
                                           }),
                                           onUnassignSpool: (spoolmanSpool && !isBambuLabSpool(tray)) ? () => onUnassignSpoolmanSpool?.(spoolmanSpool.id) : undefined,
@@ -6353,7 +6382,7 @@ function PrinterCard({
                                             material: tray?.tray_type ?? undefined,
                                             profile: filamentData.profile,
                                             color: filamentData.colorHex || '',
-                                            location: getAmsLabel(ams.id),
+                                            location: getAmsLabel(ams.id, undefined, ams.module_type),
                                           },
                                         }),
                                         onUnassignSpool: (assignment && !isBambuLabSpool(tray)) ? () => onUnassignSpool?.(printer.id, ams.id, htSlotId) : undefined,
@@ -6405,7 +6434,7 @@ function PrinterCard({
                                         material: undefined,
                                         profile: '',
                                         color: '',
-                                        location: getAmsLabel(ams.id),
+                                        location: getAmsLabel(ams.id, undefined, ams.module_type),
                                         emptyKind,
                                       },
                                     })}
@@ -6424,7 +6453,7 @@ function PrinterCard({
                                       fairThreshold={amsThresholds?.tempFair}
                                       onClick={() => setAmsHistoryModal({
                                         amsId: ams.id,
-                                        amsLabel: getAmsLabel(ams.id),
+                                        amsLabel: getAmsLabel(ams.id, undefined, ams.module_type),
                                         mode: 'temperature',
                                       })}
                                       compact
@@ -6437,7 +6466,7 @@ function PrinterCard({
                                       fairThreshold={amsThresholds?.humidityFair}
                                       onClick={() => setAmsHistoryModal({
                                         amsId: ams.id,
-                                        amsLabel: getAmsLabel(ams.id),
+                                        amsLabel: getAmsLabel(ams.id, undefined, ams.module_type),
                                         mode: 'humidity',
                                       })}
                                       compact
@@ -8722,6 +8751,8 @@ function EditPrinterModal({
     is_active: printer.is_active,
     wear_cost_per_hour: printer.wear_cost_per_hour ? String(printer.wear_cost_per_hour) : '',
     dispatch_priority: printer.dispatch_priority != null ? String(printer.dispatch_priority) : '',
+    chamber_light_flash_on_error: printer.chamber_light_flash_on_error,
+    chamber_light_print_auto_off: printer.chamber_light_print_auto_off,
   });
   const { data: settings } = useUiSettings();
   const currency = getCurrencySymbol(settings?.currency || 'USD');
@@ -8790,6 +8821,8 @@ function EditPrinterModal({
       wear_cost_per_hour: Number(form.wear_cost_per_hour) > 0 ? Number(form.wear_cost_per_hour) : null,
       // Empty clears it; 0 is a real place (first) (#2915)
       dispatch_priority: form.dispatch_priority.trim() === '' ? null : Math.max(0, Math.round(Number(form.dispatch_priority)) || 0),
+      chamber_light_flash_on_error: form.chamber_light_flash_on_error,
+      chamber_light_print_auto_off: form.chamber_light_print_auto_off,
     };
     // Only include access_code if it was changed
     if (form.access_code) {
@@ -8972,6 +9005,66 @@ function EditPrinterModal({
               />
               <p className="text-xs text-bambu-gray mt-1">{t('printers.modal.dispatchPriorityHelp')}</p>
             </div>
+            <div>
+              <label className="block text-sm text-bambu-gray mb-1">
+                Error light flashing
+              </label>
+              <select
+                className="w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none"
+                value={
+                  form.chamber_light_flash_on_error === null
+                    ? 'inherit'
+                    : form.chamber_light_flash_on_error
+                      ? 'enabled'
+                      : 'disabled'
+                }
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setForm({
+                    ...form,
+                    chamber_light_flash_on_error:
+                      value === 'inherit' ? null : value === 'enabled',
+                  });
+                }}
+              >
+                <option value="inherit">Use farm-wide setting</option>
+                <option value="enabled">Enabled for this printer</option>
+                <option value="disabled">Disabled for this printer</option>
+              </select>
+              <p className="text-xs text-bambu-gray mt-1">
+                Flashes supported chamber lights until the error clears or the door opens.
+              </p>
+            </div>
+            <div>
+              <label className="block text-sm text-bambu-gray mb-1">
+                Early-print light auto-off
+              </label>
+              <select
+                className="w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none"
+                value={
+                  form.chamber_light_print_auto_off === null
+                    ? 'inherit'
+                    : form.chamber_light_print_auto_off
+                      ? 'enabled'
+                      : 'disabled'
+                }
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setForm({
+                    ...form,
+                    chamber_light_print_auto_off:
+                      value === 'inherit' ? null : value === 'enabled',
+                  });
+                }}
+              >
+                <option value="inherit">Use farm-wide setting</option>
+                <option value="enabled">Enabled for this printer</option>
+                <option value="disabled">Disabled for this printer</option>
+              </select>
+              <p className="text-xs text-bambu-gray mt-1">
+                Uses the global timing and first-layer rules when enabled.
+              </p>
+            </div>
             {/* Maintenance Mode toggle (#1476) — checkbox is the inverse of
                 is_active because the user-facing concept is "is this printer
                 in maintenance" not "is it active". */}
@@ -9034,6 +9127,103 @@ function EditPrinterModal({
                 </Button>
               </div>
             )}
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+type BulkAutomationValue = 'unchanged' | 'inherit' | 'enabled' | 'disabled';
+
+function BulkAutomationModal({
+  selectedCount,
+  onClose,
+  onApply,
+  isSaving,
+}: {
+  selectedCount: number;
+  onClose: () => void;
+  onApply: (values: { chamber_light_flash_on_error?: boolean | null; chamber_light_print_auto_off?: boolean | null }) => void;
+  isSaving: boolean;
+}) {
+  const [errorFlash, setErrorFlash] = useState<BulkAutomationValue>('unchanged');
+  const [printAutoOff, setPrintAutoOff] = useState<BulkAutomationValue>('unchanged');
+
+  const toOverride = (value: BulkAutomationValue) => {
+    if (value === 'unchanged') return undefined;
+    if (value === 'inherit') return null;
+    return value === 'enabled';
+  };
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const patch = {
+      chamber_light_flash_on_error: toOverride(errorFlash),
+      chamber_light_print_auto_off: toOverride(printAutoOff),
+    };
+    if (patch.chamber_light_flash_on_error === undefined && patch.chamber_light_print_auto_off === undefined) {
+      onClose();
+      return;
+    }
+    onApply(patch);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 bg-black/50 flex items-start sm:items-center justify-center z-50 p-4 overflow-y-auto"
+      onClick={onClose}
+    >
+      <Card className="w-full max-w-md my-auto" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <h2 className="text-xl font-semibold mb-1">Bulk Edit Automation</h2>
+              <p className="text-sm text-bambu-gray">
+                Apply chamber light overrides to {selectedCount} selected printer{selectedCount === 1 ? '' : 's'}.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm text-bambu-gray mb-1">Error light flashing</label>
+              <select
+                className="w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none"
+                value={errorFlash}
+                onChange={(event) => setErrorFlash(event.target.value as BulkAutomationValue)}
+              >
+                <option value="unchanged">Do not change</option>
+                <option value="inherit">Use farm-wide setting</option>
+                <option value="enabled">Enable for selected printers</option>
+                <option value="disabled">Disable for selected printers</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm text-bambu-gray mb-1">Early-print light auto-off</label>
+              <select
+                className="w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none"
+                value={printAutoOff}
+                onChange={(event) => setPrintAutoOff(event.target.value as BulkAutomationValue)}
+              >
+                <option value="unchanged">Do not change</option>
+                <option value="inherit">Use farm-wide setting</option>
+                <option value="enabled">Enable for selected printers</option>
+                <option value="disabled">Disable for selected printers</option>
+              </select>
+              <p className="text-xs text-bambu-gray mt-1">
+                Timing and first-layer behavior still come from Settings - Automation.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSaving}>
+                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <SlidersHorizontal className="w-4 h-4" />}
+                Apply to Selected
+              </Button>
+            </div>
           </form>
         </CardContent>
       </Card>
@@ -9471,6 +9661,7 @@ export function PrintersPage() {
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [bulkConfirmAction, setBulkConfirmAction] = useState<'stop' | 'pause' | 'clearPlate' | null>(null);
   const [bulkActionPending, setBulkActionPending] = useState(false);
+  const [showBulkAutomationModal, setShowBulkAutomationModal] = useState(false);
   const selectionMode = isSelectionMode || selectedPrinterIds.size > 0;
 
   const toggleSelect = useCallback((id: number) => {
@@ -9555,6 +9746,23 @@ export function PrintersPage() {
     setBulkActionPending(false);
     setBulkConfirmAction(null);
   }, [selectedPrinterIds, queryClient, showToast, t]);
+
+  const bulkAutomationMutation = useMutation({
+    mutationFn: async (values: { chamber_light_flash_on_error?: boolean | null; chamber_light_print_auto_off?: boolean | null }) => {
+      const ids = Array.from(selectedPrinterIds);
+      await Promise.all(ids.map((id) => api.updatePrinter(id, values)));
+      return ids.length;
+    },
+    onSuccess: (count) => {
+      queryClient.invalidateQueries({ queryKey: ['printers'] });
+      showToast(`Updated automation settings for ${count} printer${count === 1 ? '' : 's'}.`);
+      setShowBulkAutomationModal(false);
+      clearSelection();
+    },
+    onError: (error: Error) => {
+      showToast(error.message || 'Failed to update automation settings.', 'error');
+    },
+  });
 
   const handleBulkAction = useCallback((action: 'stop' | 'pause' | 'resume' | 'clearPlate' | 'clearHMS') => {
     // Actions that need confirmation
@@ -9650,9 +9858,8 @@ export function PrintersPage() {
         switch (statusFilter) {
           case 'printing': return status.state === 'RUNNING';
           case 'paused':   return status.state === 'PAUSE';
-          case 'finished': return status.state === 'FINISH';
-          case 'error':    return status.state === 'FAILED' || hmsErrors.length > 0;
-          case 'idle':     return status.state !== 'RUNNING' && status.state !== 'PAUSE' && status.state !== 'FINISH' && status.state !== 'FAILED' && hmsErrors.length === 0;
+          case 'error':    return hmsErrors.length > 0;
+          case 'idle':     return status.state !== 'RUNNING' && status.state !== 'PAUSE' && hmsErrors.length === 0;
           case 'offline':  return false; // Connected printers are never offline
           default:         return true;
         }
@@ -10428,6 +10635,7 @@ export function PrintersPage() {
           onSelectByLocation={selectByLocation}
           onSelectByState={selectByState}
           onAction={handleBulkAction}
+          onEditAutomation={() => setShowBulkAutomationModal(true)}
           actionPending={bulkActionPending}
         />
       )}
@@ -10462,6 +10670,14 @@ export function PrintersPage() {
           isLoading={bulkActionPending}
           onConfirm={() => executeBulkAction('clearPlate')}
           onCancel={() => setBulkConfirmAction(null)}
+        />
+      )}
+      {showBulkAutomationModal && (
+        <BulkAutomationModal
+          selectedCount={selectedPrinterIds.size}
+          isSaving={bulkAutomationMutation.isPending}
+          onClose={() => setShowBulkAutomationModal(false)}
+          onApply={(values) => bulkAutomationMutation.mutate(values)}
         />
       )}
     </div>

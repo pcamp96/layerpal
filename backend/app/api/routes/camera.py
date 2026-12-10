@@ -44,6 +44,7 @@ from backend.app.services.camera import (
     get_camera_port,
     get_ffmpeg_path,
     is_chamber_image_model,
+    read_flashforge_mjpeg_frame,
     read_next_chamber_frame,
     rtsp_socket_timeout_flag,
     test_camera_connection,
@@ -59,6 +60,7 @@ from backend.app.services.camera_fanout import (
 )
 from backend.app.services.camera_light import camera_light
 from backend.app.services.camera_profiles import get_camera_profile
+from backend.app.services.flashforge_local import is_flashforge_model
 from backend.app.utils.ffmpeg_output import (
     FFMPEG_RTSP_LOGLEVEL,
     refuse_rtsp_redirect,
@@ -118,6 +120,9 @@ _last_frames: dict[int, bytes] = {}
 
 # Track last frame timestamp for each printer (for stall detection)
 _last_frame_times: dict[int, float] = {}
+# The last frame of a stream that has ended, with its time, for notification
+# snapshots shortly after a viewer leaves (see get_recent_buffered_frame).
+_recent_frames: dict[int, tuple[bytes, float]] = {}
 
 # Track stream start times for each printer
 _stream_start_times: dict[int, float] = {}
@@ -172,6 +177,52 @@ def get_buffered_frame(printer_id: int) -> bytes | None:
     Returns the JPEG frame data if available, or None if no active stream.
     """
     return _last_frames.get(printer_id)
+
+
+def get_recent_buffered_frame(printer_id: int, max_age_seconds: float = 300.0) -> bytes | None:
+    """Return the last frame for a printer if it is recent enough.
+
+    Live streams keep the latest JPEG in memory so one-shot snapshot callers do
+    not have to open a competing camera socket. Keep using that frame briefly
+    after the viewer disconnects too: Bambu P/A chamber-image printers can
+    reject or time out on immediate fresh reconnects at the end of a print,
+    even though the just-viewed frame is perfectly good for a notification
+    thumbnail.
+    """
+    import time
+
+    last_frame_time = _last_frame_times.get(printer_id)
+    frame = _last_frames.get(printer_id)
+    if last_frame_time is None or frame is None:
+        frame, last_frame_time = _recent_frames.get(printer_id, (None, None))
+    if frame is None or last_frame_time is None or time.time() - last_frame_time > max_age_seconds:
+        return None
+    return frame
+
+
+def _format_mjpeg_frame(frame: bytes) -> bytes:
+    return (
+        b"--frame\r\n"
+        b"Content-Type: image/jpeg\r\n"
+        b"Content-Length: " + str(len(frame)).encode() + b"\r\n"
+        b"\r\n" + frame + b"\r\n"
+    )
+
+
+async def _generate_flashforge_polling_stream(
+    printer_id: int, ip_address: str, fps: int
+) -> AsyncGenerator[bytes, None]:
+    """Generate a browser-friendly MJPEG stream from FlashForge's flaky stream endpoint."""
+    import time
+
+    frame_interval = 1.0 / max(fps, 1)
+    while True:
+        frame = await read_flashforge_mjpeg_frame(ip_address, timeout=8.0)
+        if frame:
+            _last_frames[printer_id] = frame
+            _last_frame_times[printer_id] = time.time()
+            yield _format_mjpeg_frame(frame)
+        await asyncio.sleep(frame_interval)
 
 
 def is_stream_active(printer_id: int) -> bool:
@@ -381,8 +432,11 @@ def _release_printer_frame_state(printer_id: int | None) -> None:
     """
     if printer_id is None or _stream_registered(printer_id):
         return
-    _last_frames.pop(printer_id, None)
-    _last_frame_times.pop(printer_id, None)
+    frame = _last_frames.pop(printer_id, None)
+    frame_time = _last_frame_times.pop(printer_id, None)
+    if frame is not None and frame_time is not None:
+        # Kept apart from the live dicts, which mean "a stream is running".
+        _recent_frames[printer_id] = (frame, frame_time)
     _stream_start_times.pop(printer_id, None)
 
 
@@ -1258,6 +1312,33 @@ async def camera_stream(
     async with database.async_session() as db:
         printer = await get_printer_or_404(printer_id, db)
 
+    if is_flashforge_model(printer.model):
+        fps = min(max(fps, 1), 2)
+        _stream_start_times[printer_id] = time.time()
+        _active_external_streams[printer_id] = _active_external_streams.get(printer_id, 0) + 1
+
+        async def flashforge_stream_wrapper():
+            try:
+                async for frame in _generate_flashforge_polling_stream(printer_id, printer.ip_address, fps):
+                    yield frame
+            finally:
+                remaining = _active_external_streams.get(printer_id, 0) - 1
+                if remaining > 0:
+                    _active_external_streams[printer_id] = remaining
+                else:
+                    _active_external_streams.pop(printer_id, None)
+                logger.info("FlashForge camera stream ended for printer %s", printer_id)
+
+        return StreamingResponse(
+            flashforge_stream_wrapper(),
+            media_type="multipart/x-mixed-replace; boundary=frame",
+            headers={
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Pragma": "no-cache",
+                "Expires": "0",
+            },
+        )
+
     # Check for external camera first
     if printer.external_camera_enabled and printer.external_camera_url:
         # NB: no `import time` / `import uuid` here, and don't reintroduce them.
@@ -1631,6 +1712,22 @@ async def _snapshot_response(printer_id: int, printer: Printer) -> Response:
             status_code=503,
             detail="The camera is in use by the live view, which is still starting. Try again in a moment.",
             headers={"Retry-After": "2"},
+        )
+
+    if is_flashforge_model(printer.model):
+        frame_data = await read_flashforge_mjpeg_frame(printer.ip_address, timeout=15.0)
+        if not frame_data:
+            raise HTTPException(
+                status_code=503,
+                detail="Failed to capture frame from FlashForge camera.",
+            )
+        return Response(
+            content=frame_data,
+            media_type="image/jpeg",
+            headers={
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Content-Disposition": f'inline; filename="snapshot_{printer_id}.jpg"',
+            },
         )
 
     # Check for external camera first

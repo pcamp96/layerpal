@@ -87,6 +87,7 @@ def _ensure_builtin_drivers() -> None:
     """
     if DEFAULT_VENDOR in _drivers:
         return
-    from backend.app.services.printer_drivers import bambu
+    from backend.app.services.printer_drivers import bambu, flashforge
 
     bambu.register()
+    flashforge.register()
