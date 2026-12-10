@@ -5,6 +5,7 @@ import re
 import traceback
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +20,15 @@ from backend.app.services.bambu_mqtt import (
     get_stage_name,
 )
 from backend.app.services.pause_eta import next_pause
+from backend.app.services.printer_drivers import (
+    DEFAULT_VENDOR,
+    ConnectionSettings,
+    PrinterCallbacks,
+    PrinterCapabilities,
+    PrinterDriver,
+    get_driver_spec,
+    vendor_of,
+)
 from backend.app.utils.ams_humidity import ams_humidity_percent
 from backend.app.utils.kprofile_lookup import build_slot_k_resolver
 from backend.app.utils.printer_models import has_ams3h
@@ -412,7 +422,10 @@ class PrinterManager:
     """Manager for multiple printer connections."""
 
     def __init__(self):
-        self._clients: dict[int, BambuMQTTClient] = {}
+        self._clients: dict[int, PrinterDriver] = {}
+        # Vendor key of each connected printer's driver. A printer missing here
+        # is Bambu: tests and older call paths put clients in _clients directly.
+        self._vendors: dict[int, str] = {}
         self._models: dict[int, str | None] = {}  # Cache printer models for feature detection
         self._printer_info: dict[int, PrinterInfo] = {}  # Cache printer name/serial for callbacks
         # Last AMS / external-spool reading of a printer whose client has been
@@ -875,11 +888,7 @@ class PrinterManager:
             if self._on_tray_change:
                 self._schedule_async(self._on_tray_change(printer_id, tray_global, layer_num))
 
-        client = BambuMQTTClient(
-            ip_address=printer.ip_address,
-            serial_number=printer.serial_number,
-            access_code=printer.access_code,
-            model=printer.model,
+        callbacks = PrinterCallbacks(
             on_state_change=on_state_change,
             on_print_start=on_print_start,
             on_print_complete=on_print_complete,
@@ -895,9 +904,18 @@ class PrinterManager:
             on_assignment_verified=on_assignment_verified,
             on_tray_change=on_tray_change,
         )
+        vendor = vendor_of(printer)
+        settings = ConnectionSettings(
+            ip_address=printer.ip_address,
+            serial_number=printer.serial_number,
+            access_code=printer.access_code,
+            model=printer.model,
+        )
+        client = get_driver_spec(vendor).create(settings, callbacks)
 
         client.connect()
         self._clients[printer_id] = client
+        self._vendors[printer_id] = vendor
         self._models[printer_id] = printer.model  # Cache model for feature detection
         self._printer_info[printer_id] = PrinterInfo(printer.name, printer.serial_number)
 
@@ -911,6 +929,7 @@ class PrinterManager:
             self._remember_trays(printer_id)
             self._clients[printer_id].disconnect(timeout=timeout)
             del self._clients[printer_id]
+        self._vendors.pop(printer_id, None)
         self._models.pop(printer_id, None)  # Clean up model cache
         self._printer_info.pop(printer_id, None)  # Clean up printer info cache
 
@@ -959,7 +978,7 @@ class PrinterManager:
         stops or on the ``dry_time`` falling edge (handled inside
         ``BambuMQTTClient``).
         """
-        client = self._clients.get(printer_id)
+        client = self.get_client(printer_id)
         return client._drying_targets if client else None
 
     def get_all_statuses(self) -> dict[int, PrinterState]:
@@ -979,9 +998,39 @@ class PrinterManager:
             return client.check_staleness()
         return False
 
-    def get_client(self, printer_id: int) -> BambuMQTTClient | None:
-        """Get the MQTT client for a printer."""
+    def get_vendor(self, printer_id: int) -> str:
+        """Vendor key of a connected printer's driver (Bambu when unknown)."""
+        return self._vendors.get(printer_id, DEFAULT_VENDOR)
+
+    def get_driver(self, printer_id: int) -> PrinterDriver | None:
+        """The connection to a printer of any brand, for the shared ``PrinterDriver`` calls."""
         return self._clients.get(printer_id)
+
+    def get_capabilities(self, printer_id: int) -> PrinterCapabilities | None:
+        """What a connected printer can do, or None when it is not connected."""
+        if printer_id not in self._clients:
+            return None
+        return get_driver_spec(self.get_vendor(printer_id)).capabilities(self._models.get(printer_id))
+
+    def get_client(self, printer_id: int) -> BambuMQTTClient | None:
+        """The Bambu MQTT client of a printer, or None when it is not a connected Bambu printer.
+
+        Callers use this for Bambu-only features (AMS, K-profiles, HMS, xcam...).
+        Returning None for other brands means those features answer "not
+        connected" instead of sending Bambu commands to a printer that cannot
+        understand them. Use ``get_driver`` for calls every brand supports.
+        """
+        if self.get_vendor(printer_id) != DEFAULT_VENDOR:
+            return None
+        return cast("BambuMQTTClient | None", self._clients.get(printer_id))
+
+    def bambu_clients(self) -> list[tuple[int, BambuMQTTClient]]:
+        """``(printer_id, client)`` for every connected Bambu printer, as a snapshot."""
+        return [
+            (printer_id, cast("BambuMQTTClient", client))
+            for printer_id, client in list(self._clients.items())
+            if self.get_vendor(printer_id) == DEFAULT_VENDOR
+        ]
 
     @contextmanager
     def uploading(self, printer_id: int | None) -> Iterator[None]:
@@ -1120,9 +1169,10 @@ class PrinterManager:
         rotate_tray: bool = False,
     ) -> bool:
         """Send AMS drying command to printer."""
-        if printer_id not in self._clients:
+        client = self.get_client(printer_id)
+        if client is None:
             return False
-        return self._clients[printer_id].send_drying_command(ams_id, temp, duration, mode, filament, rotate_tray)
+        return client.send_drying_command(ams_id, temp, duration, mode, filament, rotate_tray)
 
     def request_status_update(self, printer_id: int) -> bool:
         """Request a full status update from the printer.
@@ -1133,59 +1183,24 @@ class PrinterManager:
             return self._clients[printer_id].request_status_update()
         return False
 
-    # Probe budget for test_connection (#1445). Was a fixed 2s sleep, which was
-    # too short for P1S firmware whose broker / TLS handshake routinely takes
-    # 3–5s to surface a CONNACK on a cold MQTT session. We now poll up to
-    # PROBE_TIMEOUT_SECONDS and early-return the moment we see connected=True,
-    # so happy-path connections still finish in ~1–2s and slow brokers get the
-    # headroom they need instead of getting falsely rejected.
-    PROBE_TIMEOUT_SECONDS = 8.0
-    PROBE_POLL_INTERVAL_SECONDS = 0.2
-
     async def test_connection(
         self,
         ip_address: str,
         serial_number: str,
         access_code: str,
+        vendor: str = DEFAULT_VENDOR,
     ) -> dict:
-        """Test connection to a printer without persisting.
+        """Test a connection to a printer without saving it.
 
-        Polls for up to PROBE_TIMEOUT_SECONDS and tears the probe client down
-        off-loop. The teardown matters: `client.disconnect()` ends in paho's
-        `loop_stop()` which `join()`s the network thread — if the thread is
-        still mid-TLS-handshake to a slow printer, that join blocks the
-        asyncio event loop and every other HTTP request queues behind it. The
-        original synchronous teardown produced the #1445 "Docker container
-        hangs" symptom on P1S when called from POST /printers/.
+        The vendor's driver does the probing; see ``DriverSpec.probe`` for the
+        shape of the result.
         """
-        client = BambuMQTTClient(
+        settings = ConnectionSettings(
             ip_address=ip_address,
             serial_number=serial_number,
             access_code=access_code,
         )
-
-        try:
-            client.connect()
-            deadline = asyncio.get_running_loop().time() + self.PROBE_TIMEOUT_SECONDS
-            while not client.state.connected and asyncio.get_running_loop().time() < deadline:
-                await asyncio.sleep(self.PROBE_POLL_INTERVAL_SECONDS)
-
-            result = {
-                "success": client.state.connected,
-                "state": client.state.state if client.state.connected else None,
-                "model": client.state.raw_data.get("device_model"),
-                # Why the probe failed, when the printer told us: one of the
-                # CONNECT_ERROR_* slugs, else None. Lets the add-printer flow
-                # and the connection diagnostic say "the printer rejected the
-                # access code" instead of an unqualified failure (#2698).
-                "reason": None if client.state.connected else client.last_connect_error,
-            }
-        finally:
-            # Off-loop teardown — see docstring. paho's loop_stop() joins the
-            # network thread which may still be in a slow TLS handshake.
-            await asyncio.to_thread(client.disconnect)
-
-        return result
+        return await get_driver_spec(vendor).probe(settings)
 
 
 def get_derived_status_name(state: PrinterState, model: str | None = None) -> str | None:

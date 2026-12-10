@@ -243,7 +243,7 @@ class TestPrinterManager:
     @pytest.mark.asyncio
     async def test_connect_printer_creates_client(self, manager, mock_printer):
         """Verify connecting creates an MQTT client."""
-        with patch("backend.app.services.printer_manager.BambuMQTTClient") as MockClient:
+        with patch("backend.app.services.bambu_mqtt.BambuMQTTClient") as MockClient:
             mock_instance = MagicMock()
             mock_instance.state = MagicMock()
             mock_instance.state.connected = True
@@ -261,7 +261,7 @@ class TestPrinterManager:
         """Verify connecting disconnects existing client first."""
         manager._clients[mock_printer.id] = mock_client
 
-        with patch("backend.app.services.printer_manager.BambuMQTTClient") as MockClient:
+        with patch("backend.app.services.bambu_mqtt.BambuMQTTClient") as MockClient:
             new_client = MagicMock()
             new_client.state = MagicMock()
             new_client.state.connected = True
@@ -274,7 +274,7 @@ class TestPrinterManager:
     @pytest.mark.asyncio
     async def test_connect_printer_returns_false_on_failure(self, manager, mock_printer):
         """Verify returns False when connection fails."""
-        with patch("backend.app.services.printer_manager.BambuMQTTClient") as MockClient:
+        with patch("backend.app.services.bambu_mqtt.BambuMQTTClient") as MockClient:
             mock_instance = MagicMock()
             mock_instance.state = MagicMock()
             mock_instance.state.connected = False
@@ -666,7 +666,7 @@ class TestPrinterManager:
     @pytest.mark.asyncio
     async def test_test_connection_success(self, manager):
         """Verify test_connection returns success on connection."""
-        with patch("backend.app.services.printer_manager.BambuMQTTClient") as MockClient:
+        with patch("backend.app.services.bambu_mqtt.BambuMQTTClient") as MockClient:
             mock_instance = MagicMock()
             mock_instance.state = MagicMock()
             mock_instance.state.connected = True
@@ -684,7 +684,7 @@ class TestPrinterManager:
     @pytest.mark.asyncio
     async def test_test_connection_failure(self, manager):
         """Verify test_connection returns failure on connection error."""
-        with patch("backend.app.services.printer_manager.BambuMQTTClient") as MockClient:
+        with patch("backend.app.services.bambu_mqtt.BambuMQTTClient") as MockClient:
             mock_instance = MagicMock()
             mock_instance.state = MagicMock()
             mock_instance.state.connected = False
@@ -693,8 +693,8 @@ class TestPrinterManager:
             # Shorten the probe budget so the test doesn't burn the full
             # 8-second production timeout while polling a failing connection.
             with (
-                patch.object(manager, "PROBE_TIMEOUT_SECONDS", 0.4),
-                patch.object(manager, "PROBE_POLL_INTERVAL_SECONDS", 0.1),
+                patch("backend.app.services.printer_drivers.bambu.PROBE_TIMEOUT_SECONDS", 0.4),
+                patch("backend.app.services.printer_drivers.bambu.PROBE_POLL_INTERVAL_SECONDS", 0.1),
             ):
                 result = await manager.test_connection("192.168.1.100", "00M09A123456789", "12345678")
 
@@ -712,7 +712,7 @@ class TestPrinterManager:
         import asyncio
         import time
 
-        with patch("backend.app.services.printer_manager.BambuMQTTClient") as MockClient:
+        with patch("backend.app.services.bambu_mqtt.BambuMQTTClient") as MockClient:
             mock_instance = MagicMock()
             mock_instance.state = MagicMock()
             mock_instance.state.connected = False  # not connected at probe start
@@ -727,8 +727,8 @@ class TestPrinterManager:
             # Simulates the P1S broker finishing its slow handshake ~0.5s in,
             # well past the old 2s-or-fail boundary's natural variance.
             with (
-                patch.object(manager, "PROBE_TIMEOUT_SECONDS", 3.0),
-                patch.object(manager, "PROBE_POLL_INTERVAL_SECONDS", 0.05),
+                patch("backend.app.services.printer_drivers.bambu.PROBE_TIMEOUT_SECONDS", 3.0),
+                patch("backend.app.services.printer_drivers.bambu.PROBE_POLL_INTERVAL_SECONDS", 0.05),
             ):
                 start = time.monotonic()
                 flip_task = asyncio.create_task(flip_connected_after(0.5))
@@ -757,7 +757,7 @@ class TestPrinterManager:
         import threading
         import time
 
-        with patch("backend.app.services.printer_manager.BambuMQTTClient") as MockClient:
+        with patch("backend.app.services.bambu_mqtt.BambuMQTTClient") as MockClient:
             asyncio_thread_id = threading.get_ident()
             disconnect_thread_ids: list[int] = []
             disconnect_blocked_for: list[float] = []

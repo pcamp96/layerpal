@@ -11940,7 +11940,8 @@ async def _recover_dead_printer_sessions() -> int:
     now = time.monotonic()
     recovered = 0
 
-    for printer_id, client in list(printer_manager._clients.items()):
+    # Bambu clients only: the recovery below is MQTT session surgery.
+    for printer_id, client in printer_manager.bambu_clients():
         try:
             if client.state.connected:
                 _connection_watchdog_last_attempt.pop(printer_id, None)

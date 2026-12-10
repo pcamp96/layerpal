@@ -6138,6 +6138,10 @@ async def _run_migrations(conn):
         conn, f"ALTER TABLE smart_plugs ADD COLUMN mqtt_energy_total_multiplier {float_type} NOT NULL DEFAULT '1.0'"
     )
 
+    # Migration (LayerPal): the printer driver each printer uses. Every printer
+    # before this was a Bambu printer, which the default records.
+    await _safe_execute(conn, "ALTER TABLE printers ADD COLUMN vendor VARCHAR(32) NOT NULL DEFAULT 'bambu'")
+
     await _backfill_archive_run_photos(conn)
     await _migrate_h3c_queue_tray_ids(conn)
 

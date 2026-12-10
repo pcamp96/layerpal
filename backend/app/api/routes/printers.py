@@ -50,6 +50,7 @@ from backend.app.schemas.printer import (
     PrinterResponseWithSecret,
     PrinterStatus,
     PrinterUpdate,
+    PrinterVendorResponse,
     PrintOptionsResponse,
     WLEDConnectionInfo,
     WLEDPreset,
@@ -189,6 +190,16 @@ async def list_printers(
     return [_serialize_printer(p, include_secret=include_secret) for p in printers]
 
 
+@router.get("/vendors", response_model=list[PrinterVendorResponse])
+async def list_printer_vendors(
+    _=RequirePermissionIfAuthEnabled(Permission.PRINTERS_READ),
+):
+    """The printer brands this server has drivers for, for the add-printer form."""
+    from backend.app.services.printer_drivers import available_vendors
+
+    return [PrinterVendorResponse(vendor=s.vendor, display_name=s.display_name) for s in available_vendors()]
+
+
 @router.post("/", response_model=PrinterResponse)
 async def create_printer(
     printer_data: PrinterCreate,
@@ -212,6 +223,7 @@ async def create_printer(
         ip_address=printer_data.ip_address,
         serial_number=printer_data.serial_number,
         access_code=printer_data.access_code,
+        vendor=printer_data.vendor,
     )
     if not test_result.get("success"):
         # The frontend renders the user-facing message via i18n on `code`;

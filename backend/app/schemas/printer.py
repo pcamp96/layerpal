@@ -131,6 +131,8 @@ class PrinterBase(BaseModel):
         pattern=r"^(\d{1,3}(\.\d{1,3}){3}|[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?)*)$",
     )
     model: str | None = None
+    # Printer driver key; GET /printers/vendors lists the valid ones.
+    vendor: str = Field(default="bambu", max_length=32)
     location: str | None = None  # Group/location name
     auto_archive: bool = True
     external_camera_url: str | None = None
@@ -153,6 +155,28 @@ class PrinterCreate(PrinterBase):
     # Input only, not on PrinterBase: SQLite never enforced the column width,
     # so a stored location may be longer, and the response must still read it.
     _location = field_validator("location")(normalize_location_name)
+
+    @field_validator("vendor")
+    @classmethod
+    def _known_vendor(cls, v: str) -> str:
+        """Only vendors with a registered driver can be added.
+
+        Input only: a stored row whose driver was removed must still list.
+        """
+        from backend.app.services.printer_drivers import available_vendors, is_known_vendor
+
+        normalized = v.strip().lower()
+        if not is_known_vendor(normalized):
+            known = ", ".join(spec.vendor for spec in available_vendors())
+            raise ValueError(f"Unknown printer vendor {v!r}; expected one of: {known}")
+        return normalized
+
+
+class PrinterVendorResponse(BaseModel):
+    """A printer brand LayerPal has a driver for."""
+
+    vendor: str
+    display_name: str
 
 
 class PlateDetectionROI(BaseModel):
