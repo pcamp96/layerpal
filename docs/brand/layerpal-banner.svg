@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="t d">
+  <title id="t">LayerPal</title>
+  <desc id="d">LayerPal: a self-hosted print farm manager for every printer brand.</desc>
+  <rect width="1280" height="320" rx="24" fill="#111517"/>
+  <rect x="0.5" y="0.5" width="1279" height="319" rx="23.5" fill="none" stroke="#eceff0" stroke-opacity="0.08"/>
+
+  <!-- Mark: the app icon's progress ring around stacked layers -->
+  <g transform="translate(96 64)">
+    <rect width="192" height="192" rx="44" fill="#171c1e"/>
+    <circle cx="96" cy="96" r="62" fill="none" stroke="#2a3236" stroke-width="16"/>
+    <circle cx="96" cy="96" r="62" fill="none" stroke="#12a594" stroke-width="16" stroke-linecap="round"
+            stroke-dasharray="292 390" transform="rotate(-90 96 96)"/>
+    <rect x="70" y="70" width="44" height="13" rx="6.5" fill="#7f898d"/>
+    <rect x="64" y="90" width="58" height="13" rx="6.5" fill="#a5adb0"/>
+    <rect x="58" y="110" width="76" height="13" rx="6.5" fill="#eceff0"/>
+  </g>
+
+  <g font-family="Geist, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <!-- Status pips, as on layerpal.campanale.me -->
+    <g transform="translate(352 104)">
+      <rect width="24" height="10" rx="2.5" fill="#12a594"/>
+      <rect x="30" width="24" height="10" rx="2.5" fill="#12a594"/>
+      <rect x="60" width="24" height="10" rx="2.5" fill="#f2a42b"/>
+      <text x="100" y="10" font-size="18" font-weight="500" fill="#a5adb0" letter-spacing="0.2">Self-hosted print farm manager</text>
+    </g>
+    <text x="348" y="192" font-size="84" font-weight="600" fill="#eceff0" letter-spacing="-2">LayerPal</text>
+    <text x="352" y="238" font-size="26" font-weight="400" fill="#a5adb0">Every printer in your farm, whatever the brand.</text>
+  </g>
+</svg>

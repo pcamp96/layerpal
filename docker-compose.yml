@@ -1,10 +1,12 @@
 services:
   bambuddy:
-    image: ghcr.io/maziggy/bambuddy:latest
+    # LayerPal has no published image yet, so this always builds from source.
+    # (Upstream pulls ghcr.io/maziggy/bambuddy, which is stock Bambuddy.)
+    image: layerpal:local
     build: .
+    pull_policy: build
     # Usage:
-    #   docker compose up -d          → pulls pre-built image from ghcr.io
-    #   docker compose up -d --build  → builds locally from source
+    #   docker compose up -d --build  → builds from this checkout and starts it
     container_name: bambuddy
     # File ownership inside the data and logs volumes is normalised by the
     # entrypoint at startup (chowns to PUID:PGID and drops privileges via
