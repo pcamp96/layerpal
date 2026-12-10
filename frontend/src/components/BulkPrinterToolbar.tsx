@@ -11,12 +11,13 @@ import {
   BellOff,
   Eraser,
   SlidersHorizontal,
+  QrCode,
 } from 'lucide-react';
 import { Button } from './Button';
 import { filterKnownHMSErrors } from './HMSErrorModal';
 import type { Printer, HMSError } from '../api/client';
 
-export type BulkAction = 'stop' | 'pause' | 'resume' | 'clearPlate' | 'clearHMS';
+export type BulkAction = 'stop' | 'pause' | 'resume' | 'clearPlate' | 'clearHMS' | 'plateTags';
 export type PrinterState = 'printing' | 'paused' | 'idle' | 'error' | 'offline';
 
 interface PrinterStatus {
@@ -87,6 +88,7 @@ export function BulkPrinterToolbar({
 
   const canControl = hasPermission('printers:control');
   const canClearPlate = hasPermission('printers:clear_plate');
+  const canEditPrinters = hasPermission('printers:update');
 
   // Unique locations from all printers (not just selected)
   const locations = [...new Set(printers.map(p => p.location).filter((l): l is string => !!l))].sort();
@@ -280,6 +282,16 @@ export function BulkPrinterToolbar({
       >
         <Eraser className="w-3.5 h-3.5" />
         {t('printers.bulk.actions.clearPlate')}
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => onAction('plateTags')}
+        disabled={actionPending || !canEditPrinters}
+        title={!canEditPrinters ? t('printers.permission.noEdit') : undefined}
+      >
+        <QrCode className="w-3.5 h-3.5" />
+        {t('plateTags.titleMany', 'Plate tags')}
       </Button>
     </div>
   );

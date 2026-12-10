@@ -79,6 +79,11 @@ class Printer(Base):
     plates_remaining: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Show the plate count on the printer card (#3575); an empty changer shows regardless.
     plate_changer_show_count: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # Plate tag (LayerPal): the secret in the link printed as a QR code or
+    # written to an NFC sticker on this printer. Whoever opens the link can
+    # release this printer's plate-clear gate, and nothing else. Empty until
+    # someone sets a tag up; replacing it retires every sticker in circulation.
+    plate_tag_token: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     # Optional per-printer WLED preset mapping. WLED owns all visual effects.
     wled_config: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # None inherits the global chamber_light_flash_on_error_enabled setting.

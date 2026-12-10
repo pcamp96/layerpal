@@ -71,6 +71,7 @@ from backend.app.api.routes import (
     overlay_branding,
     pending_uploads,
     pipeline_runs,
+    plate_tags,
     print_log,
     print_queue,
     printer_locations,
@@ -14062,6 +14063,11 @@ PUBLIC_API_PREFIXES = [
     # /dl/ slicer downloads below). The route grants nothing beyond writing
     # good/reject on the one archive the token was minted for.
     "/api/v1/archives/confirm/",
+    # Plate tags (LayerPal): QR/NFC stickers on a printer that open a page to
+    # release its plate-clear gate. Opened from a phone camera or an NFC tap,
+    # so no session; the per-printer token in the path is the credential and
+    # grants nothing beyond releasing that one printer's gate.
+    "/api/v1/plate/",
 ]
 
 # Route patterns that are public (read-only display data)
@@ -14506,6 +14512,7 @@ app.include_router(bug_report.router, prefix=app_settings.api_prefix)
 app.include_router(users.router, prefix=app_settings.api_prefix)
 app.include_router(groups.router, prefix=app_settings.api_prefix)
 app.include_router(printers.router, prefix=app_settings.api_prefix)
+app.include_router(plate_tags.router, prefix=app_settings.api_prefix)
 app.include_router(printer_locations.router, prefix=app_settings.api_prefix)
 app.include_router(archives.router, prefix=app_settings.api_prefix)
 app.include_router(filaments.router, prefix=app_settings.api_prefix)

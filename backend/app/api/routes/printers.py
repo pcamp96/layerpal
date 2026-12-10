@@ -4096,23 +4096,14 @@ async def stop_print(
     return {"success": True, "message": "Print stop command sent"}
 
 
-@router.post("/{printer_id}/clear-plate")
-async def clear_plate(
-    printer_id: int,
-    _=RequirePrinterPermissionIfAuthEnabled(Permission.PRINTERS_CLEAR_PLATE),
-    db: AsyncSession = Depends(get_db, scope="function"),
-):
-    """Acknowledge that the build plate has been cleared after a finished/failed print.
+async def release_plate_gate(db: AsyncSession, printer_id: int) -> None:
+    """Release the plate-clear gate so the scheduler can start the next queued print.
 
-    Sets a plate-cleared flag so the scheduler can start the next queued print.
-    No MQTT command is sent to the printer — the scheduler's start_print command
-    will override the FINISH/FAILED state when it sends the next job.
+    Shared by the authenticated button (``POST /printers/{id}/clear-plate``) and
+    the plate-tag links stuck on printers (``/plate/{id}/{token}``), so both
+    make the same check and the same side effects. Raises 400 when the printer
+    is not awaiting a plate clear.
     """
-    result = await db.execute(select(Printer).where(Printer.id == printer_id))
-    printer = result.scalar_one_or_none()
-    if not printer:
-        raise HTTPException(404, "Printer not found")
-
     # Deliberately NOT gated on the printer being connected. Acknowledging the plate
     # only mutates Bambuddy-side state — no MQTT command is sent — and with Auto Power
     # Off the normal end-of-print state is exactly this: gate up, printer powered down.
@@ -4147,6 +4138,26 @@ async def clear_plate(
         resolved = await resolve_pending_confirmation_as_good(db, printer_id)
         if resolved is not None:
             await db.commit()
+
+
+@router.post("/{printer_id}/clear-plate")
+async def clear_plate(
+    printer_id: int,
+    _=RequirePrinterPermissionIfAuthEnabled(Permission.PRINTERS_CLEAR_PLATE),
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    """Acknowledge that the build plate has been cleared after a finished/failed print.
+
+    Sets a plate-cleared flag so the scheduler can start the next queued print.
+    No MQTT command is sent to the printer — the scheduler's start_print command
+    will override the FINISH/FAILED state when it sends the next job.
+    """
+    result = await db.execute(select(Printer).where(Printer.id == printer_id))
+    printer = result.scalar_one_or_none()
+    if not printer:
+        raise HTTPException(404, "Printer not found")
+
+    await release_plate_gate(db, printer_id)
 
     return {"success": True, "message": "Plate cleared, next print will start shortly"}
 

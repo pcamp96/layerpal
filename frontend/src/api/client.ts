@@ -1107,6 +1107,15 @@ export interface TimelapseJob {
 }
 
 /** How a post-print outcome verdict reached the archive (#1898). */
+/** A printer's plate tag: the link printed as a QR code or written to an NFC sticker. */
+export interface PlateTag {
+  printer_id: number;
+  printer_name: string;
+  location: string | null;
+  enabled: boolean;
+  url: string | null;
+}
+
 export type VerdictSource = 'dialog' | 'link' | 'plate_clear' | 'printer_card' | 'api' | 'reaction';
 
 export interface Archive {
@@ -6202,6 +6211,17 @@ export const api = {
   refillPlates: (printerId: number) =>
     request<Printer>(`/printers/${printerId}/refill-plates`, {
       method: 'POST',
+    }),
+  // Plate tags (LayerPal): QR/NFC sticker links that release the plate-clear gate.
+  getPlateTag: (printerId: number) => request<PlateTag>(`/printers/${printerId}/plate-tag`),
+  createPlateTag: (printerId: number, rotate = false) =>
+    request<PlateTag>(`/printers/${printerId}/plate-tag${rotate ? '?rotate=true' : ''}`, { method: 'POST' }),
+  deletePlateTag: (printerId: number) =>
+    request<PlateTag>(`/printers/${printerId}/plate-tag`, { method: 'DELETE' }),
+  bulkPlateTags: (printerIds: number[]) =>
+    request<PlateTag[]>('/plate-tags', {
+      method: 'POST',
+      body: JSON.stringify({ printer_ids: printerIds, create_missing: true }),
     }),
 
   // Get current print user (for reprint tracking - Issue #206)

@@ -6365,6 +6365,11 @@ async def _run_migrations(conn):
         "AND REPLACE(UPPER(model), ' ', '') LIKE '%CREATOR5PRO%'",
     )
 
+    # Migration (LayerPal): plate tags, the per-printer secret behind the QR
+    # and NFC stickers that release the plate-clear gate.
+    await _safe_execute(conn, "ALTER TABLE printers ADD COLUMN plate_tag_token VARCHAR(64)")
+    await _safe_execute(conn, "CREATE INDEX IF NOT EXISTS ix_printers_plate_tag_token ON printers (plate_tag_token)")
+
     await _backfill_archive_run_photos(conn)
     await _migrate_h3c_queue_tray_ids(conn)
 

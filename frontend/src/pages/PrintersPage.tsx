@@ -165,6 +165,7 @@ import {
   Home,
   Printer as PrinterIcon,
   Info,
+  QrCode,
   Cable,
   Flame,
   Hourglass,
@@ -199,6 +200,7 @@ import type { Printer, PrinterCreate, PrinterStatus, PandaBreathCommand, PandaBr
 import { Card, CardContent } from '../components/Card';
 import { Button } from '../components/Button';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { PlateTagModal } from '../components/PlateTagModal';
 import { BulkPrinterToolbar, type PrinterState } from '../components/BulkPrinterToolbar';
 import { FileManagerModal } from '../components/FileManagerModal';
 import { useEmbeddedCameras } from '../contexts/EmbeddedCameraContext';
@@ -2397,6 +2399,7 @@ function PrinterCard({
   const [showSkipObjectsModal, setShowSkipObjectsModal] = useState(false);
   const [showUploadForPrint, setShowUploadForPrint] = useState(false);
   const [showPrinterInfo, setShowPrinterInfo] = useState(false);
+  const [plateTagIds, setPlateTagIds] = useState<number[] | null>(null);
   const [showDiagnostic, setShowDiagnostic] = useState(false);
   const closePrinterInfo = useCallback(() => setShowPrinterInfo(false), []);
   const [printAfterUpload, setPrintAfterUpload] = useState<{ id: number; filename: string } | null>(null);
@@ -4450,6 +4453,22 @@ function PrinterCard({
           >
             <Info className="w-[var(--pc-i4,1rem)] h-[var(--pc-i4,1rem)]" />
             {t('printers.printerInformation')}
+          </button>
+          <button
+            className={`w-full px-4 py-2 text-left text-sm flex items-center gap-2 ${
+              hasPermission('printers:update')
+                ? 'hover:bg-bambu-dark-tertiary'
+                : 'opacity-50 cursor-not-allowed'
+            }`}
+            onClick={() => {
+              if (!hasPermission('printers:update')) return;
+              setPlateTagIds([printer.id]);
+              setShowMenu(false);
+            }}
+            title={!hasPermission('printers:update') ? t('printers.permission.noEdit') : undefined}
+          >
+            <QrCode className="w-[var(--pc-i4,1rem)] h-[var(--pc-i4,1rem)]" />
+            {t('plateTags.title', 'Plate tag')}
           </button>
           {authEnabled && isAdmin && (
             <button
@@ -7982,6 +8001,7 @@ function PrinterCard({
         />
       )}
 
+      {plateTagIds && <PlateTagModal printerIds={plateTagIds} onClose={() => setPlateTagIds(null)} />}
       {showPrinterInfo && (
         <PrinterInfoModal
           printer={printer}
@@ -11034,6 +11054,7 @@ export function PrintersPage() {
   const [selectedPrinterIds, setSelectedPrinterIds] = useState<Set<number>>(new Set());
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [bulkConfirmAction, setBulkConfirmAction] = useState<'stop' | 'pause' | 'clearPlate' | null>(null);
+  const [bulkPlateTagIds, setBulkPlateTagIds] = useState<number[] | null>(null);
   const [bulkActionPending, setBulkActionPending] = useState(false);
   const [showBulkAutomationModal, setShowBulkAutomationModal] = useState(false);
   const selectionMode = isSelectionMode || selectedPrinterIds.size > 0;
@@ -11138,14 +11159,18 @@ export function PrintersPage() {
     },
   });
 
-  const handleBulkAction = useCallback((action: 'stop' | 'pause' | 'resume' | 'clearPlate' | 'clearHMS') => {
+  const handleBulkAction = useCallback((action: 'stop' | 'pause' | 'resume' | 'clearPlate' | 'clearHMS' | 'plateTags') => {
+    if (action === 'plateTags') {
+      setBulkPlateTagIds(Array.from(selectedPrinterIds));
+      return;
+    }
     // Actions that need confirmation
     if (action === 'stop' || action === 'pause' || action === 'clearPlate') {
       setBulkConfirmAction(action);
     } else {
       executeBulkAction(action);
     }
-  }, [executeBulkAction]);
+  }, [executeBulkAction, selectedPrinterIds]);
 
   const toggleHideDisconnected = () => {
     const newValue = !hideDisconnected;
@@ -12023,6 +12048,8 @@ export function PrintersPage() {
           actionPending={bulkActionPending}
         />
       )}
+
+      {bulkPlateTagIds && <PlateTagModal printerIds={bulkPlateTagIds} onClose={() => setBulkPlateTagIds(null)} />}
 
       {/* Bulk action confirmation modals */}
       {bulkConfirmAction === 'stop' && (
