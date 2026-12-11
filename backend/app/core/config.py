@@ -7,7 +7,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings
 
 # Application version - single source of truth
-APP_VERSION = "1.3.3b1"
+APP_VERSION = "1.4.1b1"
 GITHUB_REPO = "pcamp96/layerpal"
 # In-app bug reports post to a relay that files GitHub issues. LayerPal runs no
 # relay of its own yet, so the feature is off unless BUG_REPORT_RELAY_URL is set.

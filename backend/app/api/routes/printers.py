@@ -3,6 +3,7 @@ import logging
 import re
 import secrets
 import zipfile
+from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import quote
 
@@ -39,6 +40,8 @@ from backend.app.schemas.printer import (
     AMSTray,
     AMSUnit,
     DiagnosticRequest,
+    DryingPlanResponse,
+    DryingPlanTray,
     ExternalSlotSetting,
     ExternalSlotSettingBody,
     ExtruderSlotResponse,
@@ -80,6 +83,7 @@ from backend.app.services.bambu_ftp import (
     get_storage_info_async,
     list_files_result_async,
 )
+from backend.app.services.drying_plan import blank_slot_trays, load_material_table, plan_drying
 from backend.app.services.flashforge_local import (
     get_flashforge_current_thumbnail,
     get_flashforge_gcode_thumbnail,
@@ -2049,7 +2053,11 @@ async def get_printer_file_plates(
     import defusedxml.ElementTree as ET
 
     from backend.app.utils.mixed_filaments import extract_mixed_filaments_from_3mf
-    from backend.app.utils.threemf_tools import extract_build_volume_from_3mf, read_model_settings
+    from backend.app.utils.threemf_tools import (
+        extract_build_volume_from_3mf,
+        read_model_settings,
+        slice_filament_is_used,
+    )
 
     printer = await _load_printer_or_404(printer_id)
 
@@ -2192,7 +2200,7 @@ async def get_printer_file_plates(
                         except (ValueError, TypeError):
                             used_grams = 0
 
-                        if used_grams > 0 and filament_id:
+                        if slice_filament_is_used(filament_elem, used_grams) and filament_id:
                             plate_info["filaments"].append(
                                 {
                                     "slot_id": int(filament_id),
@@ -2673,6 +2681,56 @@ async def stop_drying(
     print_scheduler.forget_auto_dry_cycle(printer_id, ams_id)
 
     return {"status": "drying_stopped", "ams_id": ams_id}
+
+
+@router.get("/{printer_id}/ams/{ams_id}/drying-plan", response_model=DryingPlanResponse)
+async def get_drying_plan(
+    printer_id: int,
+    ams_id: int,
+    printing: bool | None = None,
+    _=RequirePrinterPermissionIfAuthEnabled(Permission.PRINTERS_READ),
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    """What this AMS dryer should dry at, with each tray's setting and the spool that limits it (#3892).
+
+    The same plan auto-drying starts cycles from, so the popover and the
+    scheduler cannot disagree. ``printing`` picks the values for drying while
+    printing; left out, it follows whether the printer is printing now.
+    """
+    result = await db.execute(select(Printer).where(Printer.id == printer_id))
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(404, "Printer not found")
+    state = printer_manager.get_status(printer_id)
+    unit = drying_preflight.find_ams_unit(state, ams_id)
+    # No status at all (never connected) has no unit either.
+    if state is None or unit is None:
+        raise HTTPException(404, "AMS unit not found")
+    if printing is None:
+        printing = printer_manager.is_print_active(printer_id)
+    plan = plan_drying(
+        unit,
+        await load_material_table(db),
+        printing=printing,
+        # The external inputs: a rack AMS slot's spool may be fed through its bypass inlet.
+        assigned=await blank_slot_trays(db, printer_id, unit, state.raw_data.get("vt_tray")),
+    )
+    if plan is None:
+        raise HTTPException(400, "This AMS unit cannot dry")
+    return DryingPlanResponse(
+        printer_id=printer_id,
+        ams_id=plan.ams_id,
+        dryer=plan.dryer,
+        printing=plan.printing,
+        dryer_slots=list(plan.dryer_slots) if plan.dryer_slots is not None else None,
+        temp=plan.temp,
+        hours=plan.hours,
+        filament=plan.filament,
+        inlet_safe_temp=plan.inlet_safe_temp,
+        pull_out_slots=list(plan.pull_out_slots),
+        limiting_slots=list(plan.limiting_slots),
+        longest_slots=list(plan.longest_slots),
+        trays=[DryingPlanTray(**asdict(tray)) for tray in plan.trays],
+    )
 
 
 # ============================================

@@ -150,12 +150,19 @@ export function amsUnitSlotCount(unit: { id: number; ams_type?: number | null })
 }
 
 /**
- * An AMS 3H slot's place on a 10-column card grid, as on the unit and in Bambu
- * Studio: 2, 4, 6, 8 in the back row, the odd slots in front, each back slot
- * half a slot to the right of the front one before it.
+ * A rack AMS slot's place on its card grid of half-slot columns, as on the
+ * unit: the even slots in the back row, the odd slots in front, each back slot
+ * half a slot to the right of the front one before it. The AMS 3H's nine slots
+ * take ten columns, the AMS 3P's seven take eight, so it is as wide as a
+ * four-slot AMS (#3899). See {@link rackSlotGridColumns}.
  */
-export function ams3hSlotGridPlacement(slotNumber: number): { gridRow: number; gridColumn: string } {
+export function rackSlotGridPlacement(slotNumber: number): { gridRow: number; gridColumn: string } {
   return { gridRow: slotNumber % 2 === 0 ? 1 : 2, gridColumn: `${slotNumber} / span 2` };
+}
+
+/** How many half-slot columns a rack AMS card's grid has: one more than its slots. */
+export function rackSlotGridColumns(slotCount: number): number {
+  return slotCount + 1;
 }
 
 /**
@@ -175,6 +182,31 @@ export function ams3hDryerGridColumns(drySlots: ReadonlyArray<number> | null | u
 /** A rack printer's external input as Bambu Studio names it: "Ext-n" feeds hotend n. */
 export function rackExternalLabel(trayId: number): string {
   return `Ext-${externalHotend(trayId) + 1}`;
+}
+
+/**
+ * The external input with filament that feeds rack AMS slot `slot`'s hotend.
+ * A physically empty rack slot shows it (#3927): its spool sits in the slot
+ * with the filament fed through the hotend's bypass inlet. The drying plan
+ * dries it as the slot's (backend drying_plan.bypass_trays, #3892).
+ */
+export function rackExternalForSlot<T extends { id?: number | null; tray_type?: string | null }>(
+  vtTrays: ReadonlyArray<T> | null | undefined,
+  slot: number,
+): T | undefined {
+  return vtTrays?.find((vt) => !!vt.tray_type && externalHotend(vt.id ?? 254) === slot);
+}
+
+/**
+ * Whether the unit's dryer heats `slot`, as the drying plan reads it (#3892):
+ * a rack AMS's drying-zone slots, every slot of an AMS 2 Pro or AMS HT.
+ */
+export function isDryerSlot(
+  unit: { id: number; ams_type?: number | null; module_type?: string | null; dryer_slots?: number[] | null },
+  slot: number,
+): boolean {
+  if (isAms3hUnit(unit) || isAms3pUnit(unit)) return (unit.dryer_slots ?? []).includes(slot);
+  return unit.module_type === 'n3f' || unit.module_type === 'n3s';
 }
 
 /**

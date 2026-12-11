@@ -220,6 +220,8 @@ class PrinterUpdate(IgnoresNullForRequiredColumns):
     print_hours_offset: float | None = None
     # Wear cost per printing hour (#694); null or 0 turns it off.
     wear_cost_per_hour: float | None = Field(default=None, ge=0, le=100000)
+    # Wear cost per printing hour for abrasive filament (#3911); null or 0 uses the normal rate.
+    abrasive_wear_cost_per_hour: float | None = Field(default=None, ge=0, le=100000)
     # Place in the pick order of "Any model" jobs when the order setting is "priority"
     # (#2915); lowest first, null last.
     dispatch_priority: int | None = Field(default=None, ge=0, le=100000)
@@ -266,6 +268,7 @@ class PrinterResponse(PrinterBase):
     supports_nozzle_flow_type: bool = True
     print_hours_offset: float = 0.0
     wear_cost_per_hour: float | None = None  # #694
+    abrasive_wear_cost_per_hour: float | None = None  # #3911
     dispatch_priority: int | None = None  # #2915
     require_plate_clear: bool | None = None  # #2860, null follows the app setting
     external_camera_url: str | None = None
@@ -402,12 +405,59 @@ class AMSUnit(BaseModel):
     dry_sf_reason: list[int] = []  # Cannot-dry reasons from firmware (see CannotDryReason)
     dry_target_temp: int | None = None  # Active-cycle target °C (Bambu doesn't echo this)
     dry_filament: str | None = None  # Active-cycle filament name we sent
+    dry_duration_hours: int | None = None  # Active-cycle length we sent; None when unknown (#3892)
     module_type: str = ""  # "ams", "ams_f1", "n3f", "n3s", "n10a" (the H3C's AMS 3H)
     ams_type: int | None = None  # Studio's AMS type (utils.tray_ids.AmsType); decides the global tray ids
     # The AMS 3H's dryer: its drying zone's two slots and readings. Empty elsewhere.
     dryer_slots: list[int] = []
     dryer_humidity: int | None = None
     dryer_temp: float | None = None
+
+
+class DryingPlanTray(BaseModel):
+    """One tray of an AMS dryer in its drying plan (#3892); see services/drying_plan.TrayDrying."""
+
+    slot: int  # 0-based slot in the unit (an AMS 3H's 0-8)
+    material: str | None = None  # tray_type's first word, upper case; None for an empty slot
+    filament_id: str | None = None  # tray_info_idx
+    name: str | None = None  # Studio's preset name for filament_id, else the tray's own name
+    filament: str | None = None  # the material the start command would name
+    source: Literal["studio", "tag", "material"] | None = None  # None: no settings, adds nothing
+    temp: int | None = None  # °C this spool takes in this dryer (capped while printing)
+    hours: int | None = None
+    fully_dryable: bool | None = None  # Studio: this AMS type dries it completely; None when unknown
+    heat_distortion_temp: int | None = None  # Studio's, for this AMS type; None when unknown
+    opted_out: bool = False  # the material table's empty row for this material: never dried automatically
+    limiting: bool = False  # set the plan's temperature
+    longest: bool = False  # set the plan's time
+    # The printer reports the slot empty; the inventory spool assigned to it
+    # (put in without feeding the filament) was planned instead.
+    assigned_not_loaded: bool = False
+    # A rack AMS slot the printer reports empty whose filament is fed to the
+    # same hotend through its bypass inlet: planned from that external input.
+    bypass: bool = False
+
+
+class DryingPlanResponse(BaseModel):
+    """What an AMS dryer should dry at, as auto-drying would (#3892)."""
+
+    printer_id: int
+    ams_id: int
+    dryer: str  # module_type of the dryer: "n3f", "n3s", "n10a", "n11a"
+    printing: bool  # whether the values are the ones for drying while printing
+    # The slots the dryer heats; None when it heats the whole unit, empty when
+    # an AMS 3H has not reported its drying zone yet.
+    dryer_slots: list[int] | None = None
+    temp: int | None = None  # None when no tray in the dryer has settings
+    hours: int | None = None
+    filament: str | None = None
+    # Studio's recommendation needs these slots' filament ends out of the inlet
+    # (heat distortion temp below temp); inlet_safe_temp needs none. Auto-drying uses it.
+    inlet_safe_temp: int | None = None
+    pull_out_slots: list[int] = []
+    limiting_slots: list[int] = []
+    longest_slots: list[int] = []
+    trays: list[DryingPlanTray] = []
 
 
 class NozzleInfoResponse(BaseModel):

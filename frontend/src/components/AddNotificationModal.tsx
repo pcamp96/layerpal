@@ -91,6 +91,7 @@ export function AddNotificationModal({ provider, onClose }: AddNotificationModal
   const [telegramVerdictMode, setTelegramVerdictMode] = useState<TelegramVerdictMode>(
     provider?.telegram_verdict_mode ?? 'buttons'
   );
+  const [onAmsDryingComplete, setOnAmsDryingComplete] = useState(provider?.on_ams_drying_complete ?? false);
   const [onBedCooled, setOnBedCooled] = useState(provider?.on_bed_cooled ?? false);
   const [onHaSensorAlert, setOnHaSensorAlert] = useState(provider?.on_ha_sensor_alert ?? false);
   const [onLocationHaSensorAlert, setOnLocationHaSensorAlert] = useState(
@@ -174,6 +175,9 @@ export function AddNotificationModal({ provider, onClose }: AddNotificationModal
 
   const notifyPushOnlyTarget = providerType === 'notify' && isNotifyPushOnlyTarget(config.device_id || '');
   const notifyPhotosUnsupported = providerType === 'notify' && isNotifyPhotoUnsupported(config.device_id || '');
+  // An HA action sends only the Data object, so there is nowhere for a photo (#2778)
+  const haActionMode = providerType === 'homeassistant' && config.mode === 'action';
+  const photosUnsupported = notifyPhotosUnsupported || haActionMode;
   const configForRequest = () => providerType === 'notify'
     ? {
         ...config,
@@ -191,7 +195,7 @@ export function AddNotificationModal({ provider, onClose }: AddNotificationModal
 
   // Test configuration mutation
   const testMutation = useMutation({
-    mutationFn: () => api.testNotificationConfig({ provider_type: providerType, config: configForRequest(), attach_photo: attachPhoto && !notifyPhotosUnsupported, provider_id: provider?.id }),
+    mutationFn: () => api.testNotificationConfig({ provider_type: providerType, config: configForRequest(), attach_photo: attachPhoto && !photosUnsupported, provider_id: provider?.id }),
     onSuccess: (result) => {
       setTestResult(result);
       setError(null);
@@ -243,6 +247,12 @@ export function AddNotificationModal({ provider, onClose }: AddNotificationModal
       }
     }
 
+    // An action has no default service to fall back on (#2778)
+    if (haActionMode && !config.service?.trim()) {
+      setError(t('notifications.haActionNeedsService'));
+      return;
+    }
+
     // HA custom service-data must be a JSON object (#1441)
     if (providerType === 'homeassistant' && config.data?.trim()) {
       let parsed: unknown;
@@ -277,14 +287,15 @@ export function AddNotificationModal({ provider, onClose }: AddNotificationModal
       provider_type: providerType,
       config: finalConfig,
       printer_id: printerId,
-      attach_photo: attachPhoto && !notifyPhotosUnsupported,
+      attach_photo: attachPhoto && !photosUnsupported,
       photo_skip_events: photoSkipEvents,
       quiet_hours_enabled: quietHoursEnabled,
       quiet_hours_start: quietHoursEnabled ? quietHoursStart : null,
       quiet_hours_end: quietHoursEnabled ? quietHoursEnd : null,
       // Daily digest
-      daily_digest_enabled: dailyDigestEnabled,
-      daily_digest_time: dailyDigestEnabled ? dailyDigestTime : null,
+      // An HA action runs per event and has no digest (#2778)
+      daily_digest_enabled: dailyDigestEnabled && !haActionMode,
+      daily_digest_time: dailyDigestEnabled && !haActionMode ? dailyDigestTime : null,
       // Event toggles
       on_print_start: onPrintStart,
       on_print_complete: onPrintComplete,
@@ -304,6 +315,7 @@ export function AddNotificationModal({ provider, onClose }: AddNotificationModal
       on_print_confirm_request: onPrintConfirmRequest,
       on_filament_out_of_stock: onFilamentOutOfStock,
       telegram_verdict_mode: providerType === 'telegram' ? telegramVerdictMode : 'buttons',
+      on_ams_drying_complete: onAmsDryingComplete,
       on_bed_cooled: onBedCooled,
       on_ha_sensor_alert: onHaSensorAlert,
       on_location_ha_sensor_alert: onLocationHaSensorAlert,
@@ -445,13 +457,23 @@ export function AddNotificationModal({ provider, onClose }: AddNotificationModal
           { key: 'payload_format', label: 'Payload Format', type: 'select', required: false, options: [
             { value: 'generic', label: 'Generic JSON' },
             { value: 'slack', label: 'Slack / Mattermost' },
-          ]},
+          ], help: t('notifications.webhookFormatHelp')},
           { key: 'auth_header', label: 'Authorization', placeholder: 'Bearer token (optional)', type: 'password', required: false },
           { key: 'field_title', label: 'Title Field Name', placeholder: 'title', type: 'text', required: false, showIf: (cfg: Record<string, string>) => cfg.payload_format !== 'slack' },
           { key: 'field_message', label: 'Message Field Name', placeholder: 'message', type: 'text', required: false, showIf: (cfg: Record<string, string>) => cfg.payload_format !== 'slack' },
         ];
       case 'homeassistant':
         return [
+          // Action mode (#2778): the Data object is the whole service call,
+          // so light.turn_off, script.turn_on and the like pass HA's schema.
+          {
+            key: 'mode', label: t('notifications.haMode'), type: 'select', required: false,
+            options: [
+              { value: 'notification', label: t('notifications.haModeNotification') },
+              { value: 'action', label: t('notifications.haModeAction') },
+            ],
+            help: t('notifications.haModeHelp'),
+          },
           {
             key: 'service',
             label: 'Home Assistant Service',
@@ -460,7 +482,11 @@ export function AddNotificationModal({ provider, onClose }: AddNotificationModal
             required: false,
             help: t('notifications.haServiceHelp'),
           },
-          { key: 'data', label: 'Data (JSON, optional)', placeholder: '{"priority": "high", "ttl": 0, "channel": "3D Printing"}', type: 'textarea', required: false },
+          {
+            key: 'data', label: 'Data (JSON, optional)', type: 'textarea', required: false,
+            placeholder: config.mode === 'action' ? '{"entity_id": "light.printer_room"}' : '{"priority": "high", "ttl": 0, "channel": "3D Printing"}',
+            help: t('notifications.haDataHelp'),
+          },
         ];
       case 'bark':
         return [
@@ -803,15 +829,15 @@ export function AddNotificationModal({ provider, onClose }: AddNotificationModal
           <div className="flex items-center justify-between">
             <div>
               <label className="text-sm text-white">{t('notifications.attachPhotoLabel')}</label>
-              <p className="text-xs text-bambu-gray">{t(notifyPhotosUnsupported ? 'notifications.notifyPhotoUnavailable' : 'notifications.attachPhotoDescription')}</p>
+              <p className="text-xs text-bambu-gray">{t(haActionMode ? 'notifications.haActionNoPhoto' : notifyPhotosUnsupported ? 'notifications.notifyPhotoUnavailable' : 'notifications.attachPhotoDescription')}</p>
             </div>
             <Toggle
-              checked={attachPhoto && !notifyPhotosUnsupported}
-              disabled={notifyPhotosUnsupported}
+              checked={attachPhoto && !photosUnsupported}
+              disabled={photosUnsupported}
               onChange={setAttachPhoto}
             />
           </div>
-          {attachPhoto && !notifyPhotosUnsupported && photoEvents.length > 0 && (
+          {attachPhoto && !photosUnsupported && photoEvents.length > 0 && (
             <fieldset className="pl-4 border-l-2 border-bambu-dark-tertiary">
               <legend className="text-xs text-bambu-gray mb-2">{t('notifications.attachPhotoEvents')}</legend>
               <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -872,14 +898,15 @@ export function AddNotificationModal({ provider, onClose }: AddNotificationModal
             <div className="flex items-center justify-between">
               <div>
                 <label className="text-sm text-white">{t('notifications.dailyDigestLabel')}</label>
-                <p className="text-xs text-bambu-gray">{t('notifications.batchNotifications')}</p>
+                <p className="text-xs text-bambu-gray">{t(haActionMode ? 'notifications.haActionNoDigest' : 'notifications.batchNotifications')}</p>
               </div>
               <Toggle
-                checked={dailyDigestEnabled}
+                checked={dailyDigestEnabled && !haActionMode}
+                disabled={haActionMode}
                 onChange={setDailyDigestEnabled}
               />
             </div>
-            {dailyDigestEnabled && (
+            {dailyDigestEnabled && !haActionMode && (
               <div>
                 <label className="block text-xs text-bambu-gray mb-1">{t('notifications.sendDigestAt')}</label>
                 <input
@@ -978,6 +1005,16 @@ export function AddNotificationModal({ provider, onClose }: AddNotificationModal
               </div>
             </div>
 
+            <div className="space-y-2 p-3 bg-bambu-dark rounded-lg">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-sm text-white">{t('notifications.amsDryingComplete')}</span>
+                  <p className="text-xs text-bambu-gray">{t('notifications.amsDryingCompleteDescription')}</p>
+                </div>
+                <Toggle checked={onAmsDryingComplete} onChange={setOnAmsDryingComplete} />
+              </div>
+            </div>
+
             {/* Printer Status Events */}
             <div className="space-y-2 p-3 bg-bambu-dark rounded-lg">
               <p className="text-xs text-bambu-gray uppercase tracking-wide mb-2">{t('notifications.printerStatus')}</p>
@@ -1073,6 +1110,7 @@ export function AddNotificationModal({ provider, onClose }: AddNotificationModal
               if (onPlateClearRequired) enabledEvents.push({ key: 'on_plate_clear_required', label: t('notifications.plateClearRequired') });
               if (onPlateChangerEmpty) enabledEvents.push({ key: 'on_plate_changer_empty', label: t('notifications.plateChangerEmpty') });
               if (onPrintConfirmRequest) enabledEvents.push({ key: 'on_print_confirm_request', label: t('notifications.printConfirmRequest') });
+              if (onAmsDryingComplete) enabledEvents.push({ key: 'on_ams_drying_complete', label: t('notifications.amsDryingComplete') });
               if (onFilamentOutOfStock) enabledEvents.push({ key: 'on_filament_out_of_stock', label: t('notifications.filamentOutOfStock') });
               if (onBedCooled) enabledEvents.push({ key: 'on_bed_cooled', label: t('notifications.bedCooled') });
               if (onFirstLayerComplete) enabledEvents.push({ key: 'on_first_layer_complete', label: t('notifications.firstLayerCompleteLabel') });
