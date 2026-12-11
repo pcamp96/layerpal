@@ -9749,6 +9749,7 @@ function BulkAutomationModal({
   onApply: (values: { chamber_light_flash_on_error?: boolean | null; chamber_light_print_auto_off?: boolean | null }) => void;
   isSaving: boolean;
 }) {
+  const { t } = useTranslation();
   const [errorFlash, setErrorFlash] = useState<BulkAutomationValue>('unchanged');
   const [printAutoOff, setPrintAutoOff] = useState<BulkAutomationValue>('unchanged');
 

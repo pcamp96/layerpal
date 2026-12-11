@@ -162,7 +162,9 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Run tests (shard ${{ matrix.shard }}/4)
-        timeout-minutes: 15
+        # 15 was enough before the 1.3.3b1 merge; shard 1 now runs ~16-19 min
+        # on a 2-vCPU runner until tests/.test_durations is regenerated.
+        timeout-minutes: 25
         run: |
           cd backend
           # -v dropped: 5300+ "PASSED foo::bar" lines per worker eat 30-60s
@@ -254,6 +256,11 @@ jobs:
         with:
           # The release tags: older releases' code builds the databases to upgrade.
           fetch-depth: 0
+
+      # LayerPal's repository carries no release tags of its own; the releases
+      # this check upgrades from are Bambuddy's, so fetch them from upstream.
+      - name: Fetch Bambuddy release tags
+        run: git fetch --no-recurse-submodules https://github.com/maziggy/bambuddy.git 'refs/tags/v*:refs/tags/v*'
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -476,7 +483,7 @@ jobs:
     name: Docker Backend Tests (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     if: github.event_name == 'push' || github.event.pull_request.user.login != github.repository_owner
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
