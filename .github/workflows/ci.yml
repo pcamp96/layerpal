@@ -441,7 +441,8 @@ jobs:
         run: npm ci
 
       - name: Run tests
-        timeout-minutes: 10
+        # 1.4.0 has 543 test files; the run took longer than 10 minutes
+        timeout-minutes: 20
         working-directory: frontend
         run: npm run test:run
 
