@@ -2295,7 +2295,7 @@ describe('SettingsPage', () => {
   // Ask for the outcome of prints Bambuddy did not start (#1898)
   // --------------------------------------------------------------------
   describe('outcome prompt for external prints (#1898)', () => {
-    const externalLabel = 'Also ask for prints started outside Bambuddy';
+    const externalLabel = 'Also ask for prints started outside LayerPal';
 
     const openDefaultPrintOptions = async () => {
       render(<SettingsPage />);

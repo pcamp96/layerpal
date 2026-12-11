@@ -108,7 +108,7 @@ describe('ManyfoldTab', () => {
       await user.type(screen.getByLabelText('Client secret'), 's3cret');
 
       await user.click(screen.getByRole('button', { name: 'Test connection' }));
-      expect(await screen.findByRole('status')).toHaveTextContent('Models Bambuddy can see: 12');
+      expect(await screen.findByRole('status')).toHaveTextContent('Models LayerPal can see: 12');
       expect(tested).toEqual({ url: 'http://manyfold.local', client_id: 'app', client_secret: 's3cret' });
 
       await user.click(save);
@@ -219,7 +219,7 @@ describe('ManyfoldTab', () => {
       expect(within(plate).getByText('In library')).toBeInTheDocument();
       expect(within(plate).getByRole('button', { name: /Slice/ })).toBeInTheDocument();
       expect(within(notes).queryByRole('button')).toBeNull();
-      expect(within(notes).getByText("Bambuddy can't slice or print this type")).toBeInTheDocument();
+      expect(within(notes).getByText("LayerPal can't slice or print this type")).toBeInTheDocument();
 
       await user.click(within(stl).getByRole('button', { name: /Import/ }));
       await waitFor(() => expect(imported).toEqual({ model_id: 'cube01', file_id: 'f1', folder_id: null }));
@@ -312,7 +312,7 @@ describe('ManyfoldTab', () => {
       expect(rec.maxRunning()).toBe(1);
       expect(await screen.findByText('Imported: 1 · already in library: 0 · failed: 1')).toBeInTheDocument();
       expect(
-        screen.getByText("Not imported: Cube. Bambuddy can't reach Manyfold. Check the URL and that Manyfold is running."),
+        screen.getByText("Not imported: Cube. LayerPal can't reach Manyfold. Check the URL and that Manyfold is running."),
       ).toBeInTheDocument();
     });
 

@@ -56,7 +56,7 @@ export const localeBackend: BackendModule = {
  *  service names, env vars and paths (bambuddy.cool, http://bambuddy:8000,
  *  BAMBUDDY_LOCAL_LOGIN) and stay as they are. */
 export const APP_NAME = 'LayerPal';
-const UPSTREAM_NAME = /Bam[bB]uddy/g;
+const UPSTREAM_NAME = /\bBam[bB]uddy\b/g;
 
 export const brandPostProcessor: PostProcessorModule = {
   type: 'postProcessor',

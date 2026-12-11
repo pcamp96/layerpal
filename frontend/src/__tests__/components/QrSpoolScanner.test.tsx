@@ -231,7 +231,7 @@ describe('QrSpoolScanner', () => {
       vi.stubGlobal('isSecureContext', false);
       render(<QrSpoolScanner onDecode={vi.fn()} busy={false} error={null} />);
 
-      expect(await screen.findByText(/needs Bambuddy opened over HTTPS/)).toBeInTheDocument();
+      expect(await screen.findByText(/needs LayerPal opened over HTTPS/)).toBeInTheDocument();
       // The photo fallback is still there.
       expect(screen.getByRole('button', { name: /take photo/i })).toBeEnabled();
     });
@@ -242,7 +242,7 @@ describe('QrSpoolScanner', () => {
       render(<QrSpoolScanner onDecode={vi.fn()} busy={false} error={null} />);
 
       expect(await screen.findByText(/No camera could be opened here/)).toBeInTheDocument();
-      expect(screen.queryByText(/needs Bambuddy opened over HTTPS/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/needs LayerPal opened over HTTPS/)).not.toBeInTheDocument();
     });
 
     it('says so when the photo has no QR code', async () => {

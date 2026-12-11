@@ -74,7 +74,7 @@ describe('ConnectAuthorizePage', () => {
     renderAt(query());
 
     expect(await screen.findByText('Order Desk wants to sign you in')).toBeInTheDocument();
-    expect(screen.getByText('Signed in to Bambuddy as martin')).toBeInTheDocument();
+    expect(screen.getByText('Signed in to LayerPal as martin')).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', { name: 'Allow' }));
@@ -142,7 +142,7 @@ describe('ConnectAuthorizePage', () => {
 
     renderAt(query());
 
-    expect(await screen.findByText(/Bambuddy authentication is turned off/)).toBeInTheDocument();
+    expect(await screen.findByText(/LayerPal authentication is turned off/)).toBeInTheDocument();
     expect(info).not.toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
   });

@@ -110,7 +110,7 @@ describe('USB camera device picker', () => {
     setup();
     await openCamera();
 
-    expect(await screen.findByText(/No video devices are visible to Bambuddy/)).toBeInTheDocument();
+    expect(await screen.findByText(/No video devices are visible to LayerPal/)).toBeInTheDocument();
     expect(screen.getByText('devices: - /dev/video0:/dev/video0')).toBeInTheDocument();
   });
 

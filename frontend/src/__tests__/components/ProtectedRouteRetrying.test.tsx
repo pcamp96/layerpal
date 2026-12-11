@@ -51,7 +51,7 @@ describe('ProtectedRoute while the sign-in is unconfirmed (#3360)', () => {
   it('shows the retry screen, then the page once Bambuddy answers', async () => {
     renderKiosk();
 
-    expect(await screen.findByText("Can't reach Bambuddy. Retrying…", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText("Can't reach LayerPal. Retrying…", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.queryByText('login page')).not.toBeInTheDocument();
 
     down = false;
@@ -70,7 +70,7 @@ describe('ProtectedRoute while the sign-in is unconfirmed (#3360)', () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText("Can't reach Bambuddy. Retrying…", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText("Can't reach LayerPal. Retrying…", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.queryByText('login page')).not.toBeInTheDocument();
   });
 
@@ -88,7 +88,7 @@ describe('ProtectedRoute while the sign-in is unconfirmed (#3360)', () => {
       </QueryClientProvider>
     );
 
-    expect(await screen.findByText("Can't reach Bambuddy. Retrying…", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText("Can't reach LayerPal. Retrying…", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.queryByText('login page')).not.toBeInTheDocument();
   });
 

@@ -561,7 +561,7 @@ describe('ArchiveDetailModal', () => {
     );
     render(<ArchiveDetailModal archiveId={Number(routeId)} onClose={onClose} />);
 
-    expect(await screen.findByText('Printed before Bambuddy logged each print: Completed.')).toBeInTheDocument();
+    expect(await screen.findByText('Printed before LayerPal logged each print: Completed.')).toBeInTheDocument();
   });
 
   it('says so for an archive it may not see', async () => {

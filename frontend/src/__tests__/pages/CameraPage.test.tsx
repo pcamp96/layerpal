@@ -528,13 +528,13 @@ describe('CameraPage', () => {
         renderCameraPage(1);
         await screen.findByText('X1 Carbon');
 
-        fireEvent.click(screen.getByRole('button', { name: 'Show as an overlay in Bambuddy' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Show as an overlay in LayerPal' }));
 
         await waitFor(() => expect(close).toHaveBeenCalled());
         expect(open).toHaveBeenCalledExactlyOnceWith(1, 'X1 Carbon');
         // A tab the script cannot close says where the camera went, and its
         // stream is gone with the img.
-        expect(await screen.findByText(/This camera is now shown in Bambuddy/)).toBeInTheDocument();
+        expect(await screen.findByText(/This camera is now shown in LayerPal/)).toBeInTheDocument();
         expect(document.querySelector('img')).toBeNull();
         // The view is gone with its timers, and the backend is told this
         // viewer left even though the tab itself stays.
@@ -551,9 +551,9 @@ describe('CameraPage', () => {
       renderCameraPage(1);
       await screen.findByText('X1 Carbon');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Show as an overlay in Bambuddy' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Show as an overlay in LayerPal' }));
 
-      expect(await screen.findByText('No Bambuddy tab is open to show the camera in.')).toBeInTheDocument();
+      expect(await screen.findByText('No LayerPal tab is open to show the camera in.')).toBeInTheDocument();
       expect(close).not.toHaveBeenCalled();
       expect(document.querySelector('img')).not.toBeNull();
     });
@@ -569,7 +569,7 @@ describe('CameraPage', () => {
         renderCameraPage(1);
         await screen.findByText('X1 Carbon');
 
-        fireEvent.click(screen.getByRole('button', { name: 'Show as an overlay in Bambuddy' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Show as an overlay in LayerPal' }));
 
         await waitFor(() => expect(opener).toHaveBeenCalledExactlyOnceWith(1, 'X1 Carbon'));
         expect(other).not.toHaveBeenCalled();
@@ -601,7 +601,7 @@ describe('CameraPage', () => {
         renderCameraPage(1);
         await screen.findByText('X1 Carbon');
 
-        fireEvent.click(screen.getByRole('button', { name: 'Show as an overlay in Bambuddy' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Show as an overlay in LayerPal' }));
 
         expect(await screen.findByText('Bambuddy home')).toBeInTheDocument();
         expect(open).toHaveBeenCalledExactlyOnceWith(1, 'X1 Carbon');
@@ -649,7 +649,7 @@ describe('CameraPage', () => {
         await screen.findByText('X1 Carbon');
 
         expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Show as an overlay in Bambuddy' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Show as an overlay in LayerPal' })).toBeNull();
       } finally {
         restore();
       }
