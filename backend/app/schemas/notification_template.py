@@ -401,15 +401,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "duration": "8.0",
         "temperature": "55",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
-    },
-    "ams_drying_complete": {
-        "printer": "Bambu X1C",
-        "ams_label": "AMS-A",
-        "duration": "8.0",
-        "temperature": "55",
-        "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "ams_drying_suspended": {
         "printer": "Bambu X1C",
