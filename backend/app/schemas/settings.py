@@ -43,7 +43,7 @@ class AppSettings(BaseModel):
     capture_finish_photo: bool = Field(
         default=True,
         description=(
-            "Capture photo from printer camera when print completes. Bambuddy records a "
+            "Capture photo from printer camera when print completes. LayerPal records a "
             "brief timelapse during the print so the photo can be sourced from the moment "
             "before the bed drops; the timelapse file is kept if you enabled timelapse for "
             "this print, otherwise it is deleted automatically after the photo is captured."
@@ -54,7 +54,7 @@ class AppSettings(BaseModel):
         description=(
             "Raise the build plate back into camera framing before taking the finish photo. "
             "Bambu's end G-code drops the plate ~100mm as the last thing it does, leaving the "
-            "finished print far below the camera's natural framing. Bambuddy moves it back to "
+            "finished print far below the camera's natural framing. LayerPal moves it back to "
             "just above the last printed layer, takes the photo, then lowers it again. Skipped "
             "when the print height is unknown or another job is queued for the printer."
         ),
@@ -112,7 +112,8 @@ class AppSettings(BaseModel):
     check_printer_firmware: bool = Field(default=True, description="Check for printer firmware updates from Bambu Lab")
     include_beta_updates: bool = Field(default=False, description="Include beta/prerelease versions in update checks")
     announcements_enabled: bool = Field(
-        default=True, description="Fetch announcements from the Bambuddy maintainers (a signed file on GitHub)"
+        default=True,
+        description="Fetch announcements from the LayerPal maintainers (a signed feed; off until one is published)",
     )
     announcements_all_users: bool = Field(
         default=False, description="Show announcements to every signed-in user, not only administrators"
@@ -272,7 +273,7 @@ class AppSettings(BaseModel):
 
     # External URL for notifications
     external_url: str = Field(
-        default="", description="External URL where Bambuddy is accessible (for notification images)"
+        default="", description="External URL where LayerPal is accessible (for notification images)"
     )
 
     # Directory holding the user's docker-compose.yml, shown in the update
@@ -328,7 +329,7 @@ class AppSettings(BaseModel):
         default=30,
         ge=1,
         le=240,
-        description="Minutes a chamber light may remain on while the printer is idle before Bambuddy turns it off",
+        description="Minutes a chamber light may remain on while the printer is idle before LayerPal turns it off",
     )
     chamber_light_flash_on_error_enabled: bool = Field(
         default=False,
@@ -342,7 +343,7 @@ class AppSettings(BaseModel):
         default=10,
         ge=1,
         le=240,
-        description="Minutes a chamber light may remain on after a print starts before Bambuddy turns it off",
+        description="Minutes a chamber light may remain on after a print starts before LayerPal turns it off",
     )
     chamber_light_print_auto_off_first_layer_enabled: bool = Field(
         default=False,
@@ -476,7 +477,7 @@ class AppSettings(BaseModel):
     confirm_outcome_external_prints: bool = Field(
         default=False,
         description=(
-            "Also ask for the outcome of prints Bambuddy archived but did not dispatch — started at "
+            "Also ask for the outcome of prints LayerPal archived but did not dispatch — started at "
             "the printer, in Bambu Studio or in the Handy app (#1898)"
         ),
     )
@@ -503,7 +504,7 @@ class AppSettings(BaseModel):
     )
     printer_kill_switch_enabled: bool = Field(
         default=False,
-        description="Immediately stop printer jobs that start without Bambuddy authorization",
+        description="Immediately stop printer jobs that start without LayerPal authorization",
     )
     finance_budget_reset_day: int = Field(
         default=1,
@@ -539,7 +540,7 @@ class AppSettings(BaseModel):
         description=(
             "How many printers the queue may upload to at the same time. Printers are independent "
             "machines, so raising this starts a multi-printer batch proportionally sooner; each "
-            "concurrent upload costs one connection and one thread on the Bambuddy host."
+            "concurrent upload costs one connection and one thread on the LayerPal host."
         ),
     )
 
@@ -665,15 +666,15 @@ class AppSettings(BaseModel):
     ldap_security: str = Field(default="starttls", description="LDAP security: 'starttls' or 'ldaps'")
     ldap_group_mapping: str = Field(
         default="",
-        description="JSON: LDAP group to BamBuddy group mapping {ldap_group_dn: bambuddy_group_name}",
+        description="JSON: LDAP group to LayerPal group mapping {ldap_group_dn: bambuddy_group_name}",
     )
     ldap_auto_provision: bool = Field(
         default=False,
-        description="Auto-create BamBuddy user on first successful LDAP login",
+        description="Auto-create LayerPal user on first successful LDAP login",
     )
     ldap_default_group: str = Field(
         default="",
-        description="Fallback BamBuddy group name assigned when an LDAP user authenticates but has no mapped groups. Empty = no fallback.",
+        description="Fallback LayerPal group name assigned when an LDAP user authenticates but has no mapped groups. Empty = no fallback.",
     )
 
     # Obico AI failure detection (#172)
@@ -683,7 +684,7 @@ class AppSettings(BaseModel):
         description="Self-hosted Obico ML API base URL (e.g., http://192.168.1.10:3333)",
     )
     bambuddy_internal_url: str = Field(
-        default="", description="Bambuddy Internal URL for Obico; empty uses External URL"
+        default="", description="LayerPal Internal URL for Obico; empty uses External URL"
     )
     obico_ml_token: str = Field(
         default="",
@@ -1050,7 +1051,7 @@ class AppSettingsUpdate(BaseModel):
         except json.JSONDecodeError:
             raise ValueError("ldap_group_mapping must be valid JSON or empty")
         if not isinstance(parsed, dict):
-            raise ValueError("ldap_group_mapping must be a JSON object mapping LDAP group DNs to BamBuddy group names")
+            raise ValueError("ldap_group_mapping must be a JSON object mapping LDAP group DNs to LayerPal group names")
         return v
 
     @field_validator("octoeverywhere_api_key")

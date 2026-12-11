@@ -1356,7 +1356,7 @@ async def sync_from_filamentcolors(
             # outbound client (bambu_cloud, makerworld, firmware_check).
             async with httpx.AsyncClient(
                 timeout=120.0,
-                headers={"User-Agent": "Bambuddy/1.0 (+https://github.com/maziggy/bambuddy)"},
+                headers={"User-Agent": "LayerPal/1.0 (+https://github.com/pcamp96/layerpal)"},
             ) as client:
                 page = 1
                 while True:

@@ -329,7 +329,7 @@ class TestTheQueueIsNotDrained:
 
         item = await _item(farm, item_id)
         assert item.status == "pending"
-        assert item.waiting_reason == "P2S-8 is not accepting files — Bambuddy will retry automatically"
+        assert item.waiting_reason == "P2S-8 is not accepting files — LayerPal will retry automatically"
 
     @pytest.mark.asyncio
     async def test_the_printer_is_tried_again_once_the_backoff_ends(self, farm):
@@ -560,7 +560,7 @@ class TestARefusedCard:
         assert [i.status for i in items] == ["pending"] * 4, [(i.id, i.status, i.error_message) for i in items]
         assert len(upload.calls) == 1, "one refusal, then the printer is out of dispatch"
         assert items[0].waiting_reason == (
-            "P2S-8 refused to store the file — check its SD card or USB drive. Bambuddy will retry automatically"
+            "P2S-8 refused to store the file — check its SD card or USB drive. LayerPal will retry automatically"
         )
 
     @pytest.mark.asyncio
@@ -648,7 +648,7 @@ class TestAnyModelJobsMoveOn:
 
         item = await _item(farm, item_id)
         assert item.waiting_reason == (
-            "P2S-8 refused to store the file — check its SD card or USB drive. Bambuddy will retry automatically"
+            "P2S-8 refused to store the file — check its SD card or USB drive. LayerPal will retry automatically"
             " | Busy: P2S-9"
         )
         assert waiting.await_count == 1, "the refusal said it already; the row's reason adds nothing new"

@@ -241,7 +241,7 @@ class TestTheWording:
             (FtpFailureKind.AUTH, "access code"),
             (FtpFailureKind.TIMEOUT, "did not respond in time"),
             (FtpFailureKind.STORAGE, "FAT32"),
-            (FtpFailureKind.NOT_FOUND, "Bambuddy-side"),
+            (FtpFailureKind.NOT_FOUND, "LayerPal-side"),
             (FtpFailureKind.NETWORK, "server log"),
             (FtpFailureKind.UNKNOWN, "server log"),
         ],
@@ -427,7 +427,7 @@ class TestWhatTheQueueEntrySays:
             dispatch_case, FtpFailure(FtpFailureKind.NOT_FOUND, "550 Permission denied.", "550")
         )
 
-        assert "Bambuddy-side" in message, message
+        assert "LayerPal-side" in message, message
         assert "FAT32" not in message, message
         assert reason == message
 

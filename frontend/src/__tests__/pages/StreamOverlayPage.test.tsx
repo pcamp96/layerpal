@@ -122,7 +122,7 @@ describe('StreamOverlayPage', () => {
     it.each(['1', '2'])('uses the requested gradient in artwork %s', async (artwork) => {
       server.use(http.get('/api/v1/printers/:id/status', () => HttpResponse.json(mockStatusPrinting)));
       const { container } = renderOverlayPage(1, `?${layout}artwork=${artwork}&progressFrom=%23ff0000&progressTo=%230000ff`);
-      await screen.findByAltText('Bambuddy');
+      await screen.findByAltText('LayerPal');
       const bar = container.querySelector('[style*="width: 45%"]');
       expect(bar).toHaveStyle({ width: '45%', background: 'linear-gradient(to right, #ff0000, #0000ff)' });
       for (const text of [screen.getByText('Progress'), screen.getByText('45%')]) {
@@ -137,7 +137,7 @@ describe('StreamOverlayPage', () => {
     it.each(['1', '2'])('ignores malformed branding colours in artwork %s', async (artwork) => {
       server.use(http.get('/api/v1/printers/:id/status', () => HttpResponse.json(mockStatusPrinting)));
       const { container } = renderOverlayPage(1, `?${layout}artwork=${artwork}&progressFrom=red&progressTo=%230000ff`);
-      await screen.findByAltText('Bambuddy');
+      await screen.findByAltText('LayerPal');
       expect(container.querySelector('[style*="linear-gradient"]')).toBeNull();
     });
 
@@ -145,7 +145,7 @@ describe('StreamOverlayPage', () => {
       ['0', '1'], ['50', '0.5'], ['100', '0'], ['-10', '1'], ['150', '0'], ['invalid', '1'], ['', '1'],
     ])('validates Version 2 background transparency %s', async (value, alpha) => {
       const { container, unmount } = renderOverlayPage(1, `?${layout}artwork=2&camera=false&backgroundTransparency=${value}`);
-      await screen.findByAltText('Bambuddy');
+      await screen.findByAltText('LayerPal');
       expect(container.querySelector('.updated-overlay')).toHaveStyle({ '--overlay-background-alpha': alpha });
       if (alpha !== '1') expect(document.body.style.backgroundColor).toBe('transparent');
       unmount();
@@ -154,7 +154,7 @@ describe('StreamOverlayPage', () => {
 
     it('ignores background transparency in Classic', async () => {
       const { container } = renderOverlayPage(1, '?backgroundTransparency=100');
-      await screen.findByAltText('Bambuddy');
+      await screen.findByAltText('LayerPal');
       expect(container.querySelector('[style*="--overlay-background-alpha"]')).toBeNull();
       expect(document.body.style.backgroundColor).not.toBe('transparent');
     });
@@ -282,7 +282,7 @@ describe('StreamOverlayPage', () => {
 
     it.each(['', '?artwork=other', '?artwork=updated'])('retains the original renderer for %s', async (query) => {
       const { container } = renderOverlayPage(1, query);
-      await screen.findByAltText('Bambuddy');
+      await screen.findByAltText('LayerPal');
       expect(container.querySelector('.updated-overlay')).not.toBeInTheDocument();
       expect(screen.getByAltText('Camera stream')).toHaveClass('object-contain');
     });
@@ -370,7 +370,7 @@ describe('StreamOverlayPage', () => {
     });
     it('hides all unselected information, including idle status', async () => {
       const { container } = renderOverlayPage(1, '?artwork=2&show=&camera=false');
-      await screen.findByAltText('Bambuddy');
+      await screen.findByAltText('LayerPal');
       expect(screen.queryByText('Printer is idle')).not.toBeInTheDocument();
       expect(screen.queryByAltText('Camera stream')).not.toBeInTheDocument();
       expect(container.querySelector('.updated-overlay__panel')).not.toBeInTheDocument();
@@ -399,11 +399,11 @@ describe('StreamOverlayPage', () => {
       });
     });
 
-    it('shows Bambuddy logo', async () => {
+    it('shows LayerPal logo', async () => {
       renderOverlayPage(1);
 
       await waitFor(() => {
-        expect(screen.getByAltText('Bambuddy')).toBeInTheDocument();
+        expect(screen.getByAltText('LayerPal')).toBeInTheDocument();
       });
     });
 
@@ -411,9 +411,9 @@ describe('StreamOverlayPage', () => {
       renderOverlayPage(1);
 
       await waitFor(() => {
-        const logo = screen.getByAltText('Bambuddy');
+        const logo = screen.getByAltText('LayerPal');
         const link = logo.closest('a');
-        expect(link).toHaveAttribute('href', 'https://github.com/maziggy/bambuddy');
+        expect(link).toHaveAttribute('href', 'https://github.com/pcamp96/layerpal');
       });
     });
   });
@@ -421,7 +421,7 @@ describe('StreamOverlayPage', () => {
   describe('printer model', () => {
     it.each(['', '?show=printer', '?show='])('hides the model unless selected (%s)', async (query) => {
       renderOverlayPage(1, query);
-      await screen.findByAltText('Bambuddy');
+      await screen.findByAltText('LayerPal');
       expect(screen.queryByText(/X1C/)).not.toBeInTheDocument();
     });
 
@@ -559,7 +559,7 @@ describe('StreamOverlayPage', () => {
 
       await waitFor(() => {
         // Just verify it renders without error
-        expect(screen.getByAltText('Bambuddy')).toBeInTheDocument();
+        expect(screen.getByAltText('LayerPal')).toBeInTheDocument();
       });
     });
 

@@ -2591,25 +2591,18 @@ describe('SettingsPage — sponsor banner audience', () => {
       ),
     );
 
-  it('shows the community ask for a small fleet', async () => {
-    fleet(2);
-    render(<SettingsPage />);
-
-    const banner = await screen.findByRole('link', { name: /Independent & community-funded/i });
-    expect(banner).toHaveAttribute('href', 'https://bambuddy.cool/sponsors.html?from=app-settings');
-    expect(screen.queryByText(/Bambuddy for business/i)).not.toBeInTheDocument();
-  });
-
-  it('shows the commercial ask for a business-sized fleet', async () => {
+  it('credits Bambuddy and links the LayerPal source instead of the sponsor ask', async () => {
     fleet(6);
     render(<SettingsPage />);
 
-    const banner = await screen.findByRole('link', { name: /Bambuddy for business/i });
-    expect(banner).toHaveAttribute('href', 'https://bambuddy.cool/business.html?from=app-settings');
-    // The donation copy is replaced, not merely supplemented.
-    expect(screen.queryByText(/Independent & community-funded/i)).not.toBeInTheDocument();
-    // The ask names the fleet back to them.
-    expect(screen.getByText(/6 printers/i)).toBeInTheDocument();
+    const source = await screen.findByRole('link', { name: /Source code/i });
+    expect(source).toHaveAttribute('href', 'https://github.com/pcamp96/layerpal');
+    expect(screen.getByRole('link', { name: /Support Bambuddy/i })).toHaveAttribute(
+      'href',
+      'https://bambuddy.cool/sponsors.html?from=layerpal',
+    );
+    expect(screen.getByText(/LayerPal, built on Bambuddy/)).toBeInTheDocument();
+    expect(screen.queryByText(/for business/i)).not.toBeInTheDocument();
   });
 });
 

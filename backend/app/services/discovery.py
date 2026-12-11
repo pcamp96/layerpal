@@ -372,7 +372,7 @@ class PrinterDiscoveryService:
 
         # Skip Bambuddy's own virtual printer (any model variant)
         if serial.endswith(VIRTUAL_PRINTER_SERIAL_SUFFIX):
-            logger.debug("Ignoring Bambuddy virtual printer at %s", ip_address)
+            logger.debug("Ignoring LayerPal virtual printer at %s", ip_address)
             return
 
         # Extract device name from LOCATION or DevName header
@@ -504,7 +504,7 @@ class SubnetScanner:
 
         # Skip Bambuddy's own virtual printer (any model variant)
         if serial and serial.endswith(VIRTUAL_PRINTER_SERIAL_SUFFIX):
-            logger.debug("Ignoring Bambuddy virtual printer at %s", ip)
+            logger.debug("Ignoring LayerPal virtual printer at %s", ip)
             return
 
         printer = DiscoveredPrinter(

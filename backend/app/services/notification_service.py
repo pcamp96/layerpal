@@ -44,7 +44,7 @@ DIGEST_RETRY_HOURS = 48
 # inventory). Previously this client leaked python-httpx/<version>, which
 # was both inconsistent with the rest of the project and a more obvious
 # bot signature for upstream WAFs.
-_USER_AGENT = "Bambuddy/1.0 (+https://github.com/maziggy/bambuddy)"
+_USER_AGENT = "LayerPal/1.0 (+https://github.com/pcamp96/layerpal)"
 
 # Appended to a Telegram outcome prompt in reaction mode (#3046); the message
 # itself carries no buttons there, so the user needs telling how to answer.
@@ -345,7 +345,7 @@ class NotificationService:
         """Build notification title and body from template."""
         # Add common variables
         variables["timestamp"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-        variables["app_name"] = "Bambuddy"
+        variables["app_name"] = "LayerPal"
 
         template = await self._get_template(db, event_type)
         if not template:
@@ -385,7 +385,7 @@ class NotificationService:
         if db:
             title, message = await self._build_message_from_template(db, "test", {})
         else:
-            title = "Bambuddy Test"
+            title = "LayerPal Test"
             message = "This is a test notification. If you see this, notifications are working!"
 
         if provider_type == "notify" and not notify_supports_photos(config.get("device_id")):
@@ -672,7 +672,7 @@ class NotificationService:
         if _looks_like_cloudflare_challenge(response):
             return False, (
                 f"HTTP {response.status_code} — ntfy server is behind a Cloudflare "
-                "challenge. Bambuddy was served the JS challenge page instead of "
+                "challenge. LayerPal was served the JS challenge page instead of "
                 "reaching ntfy. Cloudflare cannot be solved from a backend; add a "
                 "Cloudflare security-skip rule for this hostname, disable Bot "
                 "Fight Mode, or front the server with Cloudflare Access using a "
@@ -1005,7 +1005,7 @@ class NotificationService:
                 msg = MIMEMultipart("related")
                 msg["From"] = from_email
                 msg["To"] = to_email
-                msg["Subject"] = f"[Bambuddy] {subject}"
+                msg["Subject"] = f"[LayerPal] {subject}"
 
                 alt = MIMEMultipart("alternative")
                 alt.attach(MIMEText(body, "plain"))
@@ -1034,7 +1034,7 @@ class NotificationService:
                 msg = MIMEMultipart()
                 msg["From"] = from_email
                 msg["To"] = to_email
-                msg["Subject"] = f"[Bambuddy] {subject}"
+                msg["Subject"] = f"[LayerPal] {subject}"
                 msg.attach(MIMEText(body, "plain"))
 
             add_required_headers(msg, from_email)
@@ -1183,7 +1183,7 @@ class NotificationService:
                 custom_field_title: title,
                 custom_field_message: message,
                 "timestamp": datetime.now().isoformat(),
-                "source": "Bambuddy",
+                "source": "LayerPal",
             }
 
         # For generic format, include structured event data for automation tools

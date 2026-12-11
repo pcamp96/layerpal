@@ -1,6 +1,6 @@
 // Bambuddy Service Worker
-const CACHE_NAME = 'bambuddy-v31';
-const STATIC_CACHE = 'bambuddy-static-v30';
+const CACHE_NAME = 'bambuddy-v32';
+const STATIC_CACHE = 'bambuddy-static-v31';
 
 // Static assets to cache on install
 const STATIC_ASSETS = [
@@ -14,7 +14,8 @@ const STATIC_ASSETS = [
   '/img/apple-touch-icon.png',
   '/img/maskable-192x192.png',
   '/img/maskable-512x512.png',
-  '/img/bambuddy_logo_dark.png',
+  '/img/layerpal_logo_dark.png',
+  '/img/layerpal_logo_light.png',
   // Self-hosted Inter font (#1460) - cached so the UI renders offline.
   '/fonts/inter-latin.woff2',
   '/fonts/inter-latin-ext.woff2',

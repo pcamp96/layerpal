@@ -532,7 +532,7 @@ class MQTTBridge:
                 _log_not_armed(
                     f"no host interface shares a subnet with printer IP {target_ip} "
                     f"(and VP bind_address is 0.0.0.0/empty) — set {ADVERTISE_ADDRESS_ENV} "
-                    "to the address slicers reach Bambuddy on if this host is NAT'd"
+                    "to the address slicers reach LayerPal on if this host is NAT'd"
                 )
                 return
             vp_ip = resolved

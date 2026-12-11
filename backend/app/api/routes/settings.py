@@ -1293,9 +1293,9 @@ def check_backup_schema_compatible(sqlite_path: Path, backup_version: str | None
     if not problems:
         return
 
-    made_by = f"The backup was made by Bambuddy {backup_version}, " if backup_version else "The backup "
+    made_by = f"The backup was made by LayerPal {backup_version}, " if backup_version else "The backup "
     raise BackupSchemaIncompatible(
-        "This backup cannot be restored by this version of Bambuddy. It carries no value for "
+        "This backup cannot be restored by this version of LayerPal. It carries no value for "
         f"{len(problems)} column(s) this version requires and cannot default: {', '.join(sorted(problems))}. "
         f"{made_by}and this install runs {APP_VERSION}. Restore it on the version that made it, or "
         "upgrade this install to that version. Nothing has been changed."
@@ -1670,7 +1670,7 @@ async def restore_backup(
         manifest = _read_backup_manifest(temp_path)
         backup_version = manifest.get("app_version")
         if backup_version:
-            logger.info("Backup was created by Bambuddy %s; this install runs %s", backup_version, APP_VERSION)
+            logger.info("Backup was created by LayerPal %s; this install runs %s", backup_version, APP_VERSION)
         if not is_sqlite():
             try:
                 check_backup_schema_compatible(backup_db, backup_version)
@@ -1875,7 +1875,7 @@ async def restore_backup(
             await ws_manager.refresh_printer_scopes()
 
             logger.info("Restore complete - restart required")
-            message = "Backup restored successfully. Please restart Bambuddy for changes to take effect."
+            message = "Backup restored successfully. Please restart LayerPal for changes to take effect."
             if skipped_dirs:
                 message += f" Note: Some directories could not be restored ({', '.join(skipped_dirs)})."
             return {

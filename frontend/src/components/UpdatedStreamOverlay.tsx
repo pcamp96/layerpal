@@ -101,11 +101,11 @@ export function UpdatedStreamOverlay(props: UpdatedStreamOverlayProps) {
         <div className="updated-overlay__logo flex flex-col items-end">
           {props.customLogo}
           <a
-            href="https://github.com/maziggy/bambuddy"
+            href="https://github.com/pcamp96/layerpal"
             target="_blank"
             rel="noopener noreferrer"
           >
-            <img src="/img/bambuddy_logo_powered_by.png" alt="Bambuddy" />
+            <img src="/img/layerpal_logo_powered_by.png" alt="LayerPal" />
           </a>
         </div>
       </header>

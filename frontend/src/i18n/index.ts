@@ -1,4 +1,4 @@
-import i18n, { type BackendModule, type ResourceLanguage } from 'i18next';
+import i18n, { type BackendModule, type PostProcessorModule, type ResourceLanguage } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 import { recoverFromMissingChunk } from '../utils/lazyPage';
@@ -49,12 +49,30 @@ export const localeBackend: BackendModule = {
   },
 };
 
+/** LayerPal is a fork of Bambuddy, and the locale files are shared with
+ *  upstream. Rather than edit every language file (and conflict on every
+ *  upstream merge), the product name is swapped when a string is shown.
+ *  Only the capitalised name is replaced: lowercase forms are hostnames,
+ *  service names, env vars and paths (bambuddy.cool, http://bambuddy:8000,
+ *  BAMBUDDY_LOCAL_LOGIN) and stay as they are. */
+export const APP_NAME = 'LayerPal';
+const UPSTREAM_NAME = /Bam[bB]uddy/g;
+
+export const brandPostProcessor: PostProcessorModule = {
+  type: 'postProcessor',
+  name: 'brand',
+  process(value: string) {
+    return typeof value === 'string' ? value.replace(UPSTREAM_NAME, APP_NAME) : value;
+  },
+};
+
 const SUPPORTED_LNGS = ['en', 'de', 'es', 'fr', 'ja', 'it', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'sv', 'tr', 'uk', 'zh-CN', 'zh-TW'];
 const APPLIANCE_CONSUMED_KEY = 'bambuddy_appliance_locale_consumed';
 
 /** Settles once the language in use has loaded (or failed to). */
 export const i18nReady = i18n
   .use(localeBackend)
+  .use(brandPostProcessor)
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
@@ -63,6 +81,7 @@ export const i18nReady = i18n
     partialBundledLanguages: true,
     fallbackLng: 'en',
     supportedLngs: SUPPORTED_LNGS,
+    postProcess: ['brand'],
 
     detection: {
       // Order of detection methods

@@ -37,8 +37,8 @@ def tls_failure(exc: BaseException) -> str | None:
                 # Self-signed, or issued by a CA of the user's own: Bambuddy
                 # trusts certifi's bundle unless pointed at a trust store.
                 hint = (
-                    "Bambuddy does not trust the authority that issued it. To use your own certificate "
-                    "authority, add it to Bambuddy's trust store (see Smart Plugs > Home Assistant in the wiki)."
+                    "LayerPal does not trust the authority that issued it. To use your own certificate "
+                    "authority, add it to LayerPal's trust store (see Smart Plugs > Home Assistant in the wiki)."
                 )
             return f"Home Assistant's certificate is not trusted ({reason}). {hint}"
         if isinstance(cause, ssl.SSLError):

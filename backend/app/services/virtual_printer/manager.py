@@ -2006,7 +2006,7 @@ class VirtualPrinterManager:
             "enabled": False,
             "running": False,
             "mode": VP_MODE_ARCHIVE,
-            "name": "Bambuddy",
+            "name": "LayerPal",
             "serial": "",
             "model": DEFAULT_VIRTUAL_PRINTER_MODEL,
             "model_name": VIRTUAL_PRINTER_MODELS[DEFAULT_VIRTUAL_PRINTER_MODEL],

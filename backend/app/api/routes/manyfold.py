@@ -348,7 +348,7 @@ async def import_file(
             raise _error(
                 400,
                 "manyfold_not_importable",
-                "Only 3MF, STL and STEP files can be imported; Bambuddy can't slice or print the others",
+                "Only 3MF, STL and STEP files can be imported; LayerPal can't slice or print the others",
             )
         data = await service.download_file(file)
     except ManyfoldError as exc:

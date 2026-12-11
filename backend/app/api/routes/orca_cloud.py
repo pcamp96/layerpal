@@ -528,7 +528,7 @@ async def device_start(
     # card. base_url may be off behind a reverse proxy, but it's harmless if so.
     instance_url = str(request.base_url).rstrip("/") or None
     try:
-        data = await svc.request_device_code(instance_url=instance_url, instance_label="Bambuddy")
+        data = await svc.request_device_code(instance_url=instance_url, instance_label="LayerPal")
     except OrcaCloudAuthError as e:
         # invalid_client etc. — an operator misconfiguration, not user error.
         raise HTTPException(status_code=502, detail=f"Orca Cloud pairing is misconfigured: {e}") from e

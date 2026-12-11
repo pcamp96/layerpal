@@ -1497,7 +1497,7 @@ class SpoolmanClient:
             created = await self.create_spool(
                 filament_id=filament_id,
                 remaining_weight=remaining,
-                comment="Created by Bambuddy",
+                comment="Created by LayerPal",
                 extra=extra,
                 # The roll's own net weight: the filament may be another size's
                 # (a 250 g refill of a 1000 g line), and Spoolman copies its

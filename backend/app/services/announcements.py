@@ -1,4 +1,12 @@
-"""Announcements from the Bambuddy maintainers: fetch, verify, keep what applies.
+"""Announcements from the maintainers: fetch, verify, keep what applies.
+
+LayerPal: there is no LayerPal feed yet, so ``FEED_URL`` is empty and nothing is
+fetched (``refresh`` returns None and the background loop never starts). The
+upstream Bambuddy feed is deliberately not used: its messages are about
+Bambuddy releases. To turn this on, publish a signed feed, set ``FEED_URL`` and
+put its public key in ``TRUSTED_KEYS``.
+
+Upstream description:
 
 Bambuddy fetches one file, ``feed.json``, from the public
 ``maziggy/bambuddy-notifications`` repo on raw.githubusercontent.com -- the host
@@ -45,14 +53,15 @@ from backend.app.models.settings import Settings
 
 logger = logging.getLogger(__name__)
 
-FEED_URL = "https://raw.githubusercontent.com/maziggy/bambuddy-notifications/main/feed.json"
+# Empty = announcements are off. Upstream's feed lived at
+# https://raw.githubusercontent.com/maziggy/bambuddy-notifications/main/feed.json
+FEED_URL = ""
 FEED_FORMAT = 1
 
 # key_id (first 16 hex of sha256 of the raw public key) -> base64 raw public key.
 # A list so the key can be rotated: ship the new key next to the old one first.
-TRUSTED_KEYS: dict[str, str] = {
-    "d70b3bf207fdfd59": "uQqUAYrInmXQ1nIwOIY/95L7tD5o/HZMmZfhAlULJ/w=",
-}
+# Empty until LayerPal has its own signing key; upstream's key is not trusted.
+TRUSTED_KEYS: dict[str, str] = {}
 
 # Where a message may link to. The registrar refuses anything else too; this is
 # the side that counts.
@@ -327,7 +336,7 @@ async def apply_payload(db: AsyncSession, payload: dict, facts: InstallFacts) ->
 async def _download() -> bytes:
     # No version and no install identity in the request: the generic agent says
     # what is asking, nothing about which install.
-    headers = {"User-Agent": "Bambuddy-Announcements", "Cache-Control": "no-cache"}
+    headers = {"User-Agent": "LayerPal-Announcements", "Cache-Control": "no-cache"}
     async with (
         httpx.AsyncClient(timeout=15, follow_redirects=False) as client,
         client.stream("GET", FEED_URL, headers=headers) as response,
@@ -348,8 +357,11 @@ async def refresh(db: AsyncSession) -> int | None:
     """Fetch, verify and store. Returns how many apply here, or None if nothing changed.
 
     Never raises for a network problem or a bad feed -- those are logged and the
-    last good list stays. A switched-off install fetches nothing.
+    last good list stays. A switched-off install fetches nothing, and neither
+    does any install while no feed is configured.
     """
+    if not FEED_URL:
+        return None
     if not await is_enabled(db):
         return None
     seen_before = int(await _get(db, SERIAL_KEY) or 0)
@@ -465,6 +477,9 @@ async def _loop() -> None:
 
 def start() -> None:
     global _task
+    if not FEED_URL:
+        logger.debug("Announcements feed not configured; not fetching")
+        return
     if _task is None:
         _task = asyncio.create_task(_loop())
 

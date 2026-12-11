@@ -20,7 +20,7 @@ import {
 const CHECK_FALLBACKS: Partial<Record<DiagnosticCheck['id'], { title: string } & Partial<Record<DiagnosticStatus, string>>>> = {
   port_flashforge_api: {
     title: 'FlashForge local API (8898)',
-    pass: 'Reachable — Bambuddy can talk to the printer over the FlashForge LAN API.',
+    pass: 'Reachable — LayerPal can talk to the printer over the FlashForge LAN API.',
     fail: 'Port 8898 is unreachable. The printer is powered off, on a different IP address, or a firewall is blocking the FlashForge LAN API.',
   },
   port_flashforge_camera: {
@@ -31,13 +31,13 @@ const CHECK_FALLBACKS: Partial<Record<DiagnosticCheck['id'], { title: string } &
   flashforge_auth: {
     title: 'FlashForge device key',
     pass: 'The printer accepted the saved serial number and device key.',
-    fail: 'The printer is reachable but rejected the saved credentials. Re-copy the device key from the printer LAN page and update this printer in Bambuddy.',
+    fail: 'The printer is reachable but rejected the saved credentials. Re-copy the device key from the printer LAN page and update this printer in LayerPal.',
     skip: 'Not checked — the FlashForge local API could not be reached.',
   },
   flashforge_polling: {
-    title: 'Bambuddy polling connection',
-    pass: 'Bambuddy is receiving printer status from the FlashForge local API.',
-    fail: 'Bambuddy is not receiving printer status right now. Check the saved IP address, serial number, and device key, then restart the printer monitor if needed.',
+    title: 'LayerPal polling connection',
+    pass: 'LayerPal is receiving printer status from the FlashForge local API.',
+    fail: 'LayerPal is not receiving printer status right now. Check the saved IP address, serial number, and device key, then restart the printer monitor if needed.',
     skip: 'Not checked — this printer monitor is not running yet.',
   },
 };

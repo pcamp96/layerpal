@@ -7041,7 +7041,7 @@ class TestDryingCompleteCallback:
             mqtt_client._handle_ams_data({"ams": [{"id": "0", "dry_time": 0, "tray": []}]})
 
         message = "\n".join(r.getMessage() for r in caplog.records)
-        assert "drying stopped by Bambuddy" in message
+        assert "drying stopped by LayerPal" in message
         assert "ended early" not in message
         # And the attribution is consumed, so a later firmware-ended cycle on
         # the same unit is not credited to a stop we sent hours earlier.

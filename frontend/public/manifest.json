@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Bambuddy",
-  "short_name": "Bambuddy",
-  "description": "Monitor and manage your Bambu Lab 3D printers",
+  "name": "LayerPal",
+  "short_name": "LayerPal",
+  "description": "Self-hosted print farm manager for every printer brand",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#1a1a1a",

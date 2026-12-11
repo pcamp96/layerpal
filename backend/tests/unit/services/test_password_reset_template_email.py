@@ -39,7 +39,7 @@ async def _render(template: NotificationTemplate | None):
 async def test_the_default_template_sends_the_link():
     subject, text_body, html_body = await _render(_template(DEFAULT["title_template"], DEFAULT["body_template"]))
 
-    assert subject == "BamBuddy - Password Reset"
+    assert subject == "LayerPal - Password Reset"
     assert "maker" in text_body
     assert text_body.endswith(f"\n\n{RESET_URL}")
     assert text_body.count(RESET_URL) == 1
@@ -53,7 +53,7 @@ async def test_an_edited_template_is_what_the_user_gets_with_the_link_at_the_end
     )
 
     assert subject == "Reset for maker"
-    assert text_body == f"Hi maker\nThe BamBuddy team\n\n{RESET_URL}"
+    assert text_body == f"Hi maker\nThe LayerPal team\n\n{RESET_URL}"
     assert "<br>" in html_body
 
 
@@ -90,7 +90,7 @@ async def test_the_body_is_escaped_in_the_html():
 async def test_without_a_template_the_built_in_email_is_sent():
     subject, text_body, html_body = await _render(None)
 
-    assert subject == "BamBuddy - Password Reset Request"
+    assert subject == "LayerPal - Password Reset Request"
     assert RESET_URL in text_body and RESET_URL in html_body
 
 

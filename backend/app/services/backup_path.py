@@ -90,7 +90,7 @@ def classify_backup_dir_error(exc: OSError, backup_dir: Path) -> dict:
                 "detail": detail,
                 "remedy": _systemd_remedy(unit, backup_dir),
                 "message": (
-                    f"{backup_dir} is read-only for the Bambuddy service. Its systemd unit runs with "
+                    f"{backup_dir} is read-only for the LayerPal service. Its systemd unit runs with "
                     "ProtectSystem=strict, which makes every path outside the install, data and log "
                     f"directories read-only — add ReadWritePaths={backup_dir} to a drop-in "
                     f"(sudo systemctl edit {unit}) and restart. If the path is on a network share, also "
@@ -113,7 +113,7 @@ def classify_backup_dir_error(exc: OSError, backup_dir: Path) -> dict:
             "code": "permission_denied",
             "detail": detail,
             "remedy": None,
-            "message": f"Bambuddy is not allowed to write to {backup_dir}. Check the directory's owner and mode.",
+            "message": f"LayerPal is not allowed to write to {backup_dir}. Check the directory's owner and mode.",
         }
 
     if exc.errno == errno.ENOSPC:
@@ -152,7 +152,7 @@ def classify_backup_dir_error(exc: OSError, backup_dir: Path) -> dict:
         "code": "error",
         "detail": detail,
         "remedy": None,
-        "message": f"Bambuddy cannot write to {backup_dir}: {exc}",
+        "message": f"LayerPal cannot write to {backup_dir}: {exc}",
     }
 
 

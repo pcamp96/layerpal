@@ -268,7 +268,7 @@ class TestBambuCloudTOTPVerification:
 
             call_args = mock_post.call_args
             headers = call_args[1]["headers"]
-            assert headers["User-Agent"].startswith("Bambuddy/")
+            assert headers["User-Agent"].startswith("LayerPal/")
             # Browser-impersonation strings must not creep back in
             assert "Mozilla" not in headers["User-Agent"]
             assert "Chrome" not in headers["User-Agent"]

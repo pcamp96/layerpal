@@ -646,7 +646,7 @@ class PrinterManager:
             )
         except Exception as e:
             logger.warning(
-                "Failed to broadcast printer_status after Bambuddy-side state change for printer %d: %s",
+                "Failed to broadcast printer_status after LayerPal-side state change for printer %d: %s",
                 printer_id,
                 e,
             )

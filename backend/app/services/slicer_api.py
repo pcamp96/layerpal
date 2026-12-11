@@ -190,7 +190,7 @@ def _upload_size_rejection(response: httpx.Response, model_size_bytes: int | Non
     # first, because those are the ones that look like they should apply.
     common = (
         f"The slicer sidecar refused the {size}model file as too large. The limit lives inside "
-        "the sidecar container, so it is neither a Bambuddy setting nor a reverse-proxy one — "
+        "the sidecar container, so it is neither a LayerPal setting nor a reverse-proxy one — "
         "raising 'client_max_body_size' or a proxy body limit will not change it."
     )
 

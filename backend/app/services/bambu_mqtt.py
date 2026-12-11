@@ -2061,7 +2061,7 @@ class BambuMQTTClient:
                     "[%s] Connected and subscribed, but the printer has sent zero "
                     "status reports. The most common cause is a wrong or mis-cased "
                     "serial number — the device/<serial>/report MQTT topic is "
-                    "case-sensitive. Verify the serial number configured in Bambuddy "
+                    "case-sensitive. Verify the serial number configured in LayerPal "
                     "exactly matches the printer.",
                     self.serial_number,
                 )
@@ -4563,7 +4563,7 @@ class BambuMQTTClient:
         if ams_id in self._drying_stops_sent:
             self._drying_stops_sent.discard(ams_id)
             logger.info(
-                "[%s] AMS %d drying stopped by Bambuddy (dry_time %d → 0, %s)",
+                "[%s] AMS %d drying stopped by LayerPal (dry_time %d → 0, %s)",
                 self.serial_number,
                 ams_id,
                 remaining,
@@ -4590,7 +4590,7 @@ class BambuMQTTClient:
 
         logger.info(
             "[%s] AMS %d drying ended early — %d of %s minutes still on the clock. "
-            "Bambuddy sent no stop command, so the firmware ended this cycle: "
+            "LayerPal sent no stop command, so the firmware ended this cycle: "
             "dry_status=%s dry_sub_status=%s dry_sf_reason=%s hms=%s %s",
             self.serial_number,
             ams_id,

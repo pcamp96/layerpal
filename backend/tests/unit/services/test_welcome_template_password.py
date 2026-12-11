@@ -50,7 +50,7 @@ async def test_a_template_cannot_carry_the_password_off():
 async def test_the_default_template_sends_the_details_once():
     subject, text_body, html_body = await _render(_template(DEFAULT["title_template"], DEFAULT["body_template"]))
 
-    assert subject == "Welcome to BamBuddy"
+    assert subject == "Welcome to LayerPal"
     assert text_body.endswith(f"\n\n{DETAILS}")
     assert text_body.count(PASSWORD) == 1
     assert LOGIN_URL in text_body
@@ -68,7 +68,7 @@ async def test_the_details_are_escaped_in_the_html():
 async def test_an_edited_template_keeps_its_words():
     _subject, text_body, _html = await _render(_template("Welcome", "Hallo {username}, viel Spass mit {app_name}!"))
 
-    assert text_body == f"Hallo maker, viel Spass mit BamBuddy!\n\n{DETAILS}"
+    assert text_body == f"Hallo maker, viel Spass mit LayerPal!\n\n{DETAILS}"
 
 
 async def test_the_timestamp_the_editor_offers_is_filled():
@@ -80,7 +80,7 @@ async def test_the_timestamp_the_editor_offers_is_filled():
 async def test_without_a_template_the_built_in_email_is_sent():
     subject, text_body, _html = await _render(None)
 
-    assert subject == "Welcome to BamBuddy - Your Account Details"
+    assert subject == "Welcome to LayerPal - Your Account Details"
     assert PASSWORD in text_body
 
 

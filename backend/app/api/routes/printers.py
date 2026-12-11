@@ -1529,7 +1529,7 @@ async def _produce_cover_image(
                 _cover_404_cache.setdefault(printer_id, set()).add(cache_key)
                 raise HTTPException(
                     404,
-                    f"The print file for '{subtask_name}' is not on storage Bambuddy can read over FTPS "
+                    f"The print file for '{subtask_name}' is not on storage LayerPal can read over FTPS "
                     f"({storage.reason}), so it has no cover to extract.",
                 )
             remote_paths = ftp_probe_paths(storage.probe_filename)
@@ -1578,7 +1578,7 @@ async def _produce_cover_image(
                 raise HTTPException(
                     503,
                     f"Printer {printer.ip_address} is not answering its file service over TLS. "
-                    "Bambuddy will try again shortly.",
+                    "LayerPal will try again shortly.",
                 )
             try:
                 downloaded = await download_file_try_paths_async(
@@ -1611,7 +1611,7 @@ async def _produce_cover_image(
                 # keep saying so rather than reporting a generic miss (#2780).
                 raise HTTPException(
                     404,
-                    f"The print file for '{subtask_name}' is not on storage Bambuddy can read over FTPS "
+                    f"The print file for '{subtask_name}' is not on storage LayerPal can read over FTPS "
                     f"({storage.reason}), so it has no cover to extract.",
                 )
             raise HTTPException(

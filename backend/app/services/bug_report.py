@@ -1,11 +1,14 @@
-"""Bug report service — posts to the bambuddy.cool relay which holds the GitHub PAT."""
+"""Bug report service — posts to a relay (BUG_REPORT_RELAY_URL) which holds the GitHub PAT.
+
+Disabled when BUG_REPORT_RELAY_URL is empty, which is the default.
+"""
 
 import logging
 import time
 
 import httpx
 
-from backend.app.core.config import BUG_REPORT_RELAY_URL
+from backend.app.core.config import BUG_REPORT_RELAY_URL, GITHUB_REPO
 from backend.app.core.database import async_session
 from backend.app.models.bug_report import BugReport
 
@@ -36,7 +39,7 @@ async def submit_report(
     screenshot_base64: str | None,
     support_info: dict | None,
 ) -> dict:
-    """Submit a bug report via the bambuddy.cool relay."""
+    """Submit a bug report via the configured relay."""
     if not _check_rate_limit():
         return {
             "success": False,
@@ -48,7 +51,10 @@ async def submit_report(
     if not BUG_REPORT_RELAY_URL:
         return {
             "success": False,
-            "message": "Bug reporting is not configured. BUG_REPORT_RELAY_URL is not set.",
+            "message": (
+                "Bug reporting is not configured on this server. "
+                f"Please open an issue at https://github.com/{GITHUB_REPO}/issues instead."
+            ),
             "issue_url": None,
             "issue_number": None,
         }

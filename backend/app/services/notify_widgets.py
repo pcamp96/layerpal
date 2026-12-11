@@ -39,7 +39,7 @@ def _credential_key(config):
 def widget_content(printer_name: str, state) -> dict:
     """A static, compact status card. Faults replace the gauge with a diagnosis."""
     content = {
-        "title": printer_name.replace("\x00", "")[:120] or "Bambuddy",
+        "title": printer_name.replace("\x00", "")[:120] or "LayerPal",
         "value": "Offline",
         "unit": None,
         "detail": "Printer is not connected",
@@ -117,7 +117,7 @@ class NotifyWidgetService(NotifyWorkerLifecycle):
     async def _api(self):
         if self._client is None:
             self._http = httpx.AsyncClient(
-                timeout=httpx.Timeout(30, connect=5), follow_redirects=False, headers={"User-Agent": "Bambuddy/1.0"}
+                timeout=httpx.Timeout(30, connect=5), follow_redirects=False, headers={"User-Agent": "LayerPal/1.0"}
             )
             self._client = NotifyClient(self._http)
         return self._client
@@ -446,7 +446,7 @@ class NotifyWidgetService(NotifyWorkerLifecycle):
                         update(NotificationProvider)
                         .where(NotificationProvider.id == provider_id)
                         .values(
-                            last_error="Notify! widget cleanup: Remove the previous device's Bambuddy widgets in Notify!; automatic cleanup could not be confirmed.",
+                            last_error="Notify! widget cleanup: Remove the previous device's LayerPal widgets in Notify!; automatic cleanup could not be confirmed.",
                             last_error_at=_now(),
                         )
                     )

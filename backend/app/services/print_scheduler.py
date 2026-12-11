@@ -448,7 +448,7 @@ def _refused_upload_hold_reason(printer_label: str, kind: FtpFailureKind | None)
     return f"{printer_label} is not accepting files — {_REFUSED_UPLOAD_TAIL}"
 
 
-_REFUSED_UPLOAD_TAIL = "Bambuddy will retry automatically"
+_REFUSED_UPLOAD_TAIL = "LayerPal will retry automatically"
 
 
 def _asks_nothing_new(waiting_reason: str) -> bool:
@@ -7040,7 +7040,7 @@ class PrintScheduler:
                 ams_id = int(ams_data.get("id", 0))
                 if (printer_id, ams_id) not in self._auto_dry_units:
                     logger.debug(
-                        "Auto-drying: leaving printer %d AMS %d alone — not a cycle Bambuddy started",
+                        "Auto-drying: leaving printer %d AMS %d alone — not a cycle LayerPal started",
                         printer_id,
                         ams_id,
                     )

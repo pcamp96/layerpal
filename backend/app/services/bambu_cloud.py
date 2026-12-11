@@ -78,7 +78,7 @@ def invalidate_validation_cache(token: str | None = None) -> None:
 # OrcaSlicer fork was called out for in the May 2026 Bambu Lab blog post
 # ("Setting the record straight on cloud access and community"): we do not
 # introduce ourselves as official Bambu Studio.
-_USER_AGENT = "Bambuddy/1.0 (+https://github.com/maziggy/bambuddy)"
+_USER_AGENT = "LayerPal/1.0 (+https://github.com/pcamp96/layerpal)"
 
 # Cloudflare protection on Bambu Lab's edge intermittently returns interstitials /
 # challenges instead of the JSON the API normally produces (issue #1575). The
@@ -86,7 +86,7 @@ _USER_AGENT = "Bambuddy/1.0 (+https://github.com/maziggy/bambuddy)"
 # we can surface an actionable message instead of "Invalid response from Bambu Cloud".
 _CF_INTERSTITIAL_USER_MESSAGE = (
     "Bambu Cloud is temporarily blocking automated requests from your network. "
-    "This is a Cloudflare protection on Bambu Lab's side, not a Bambuddy issue. "
+    "This is a Cloudflare protection on Bambu Lab's side, not a LayerPal issue. "
     "Please wait a few minutes and try again. If it persists, signing in to "
     "bambulab.com once from a browser on the same network usually clears the "
     "challenge."
@@ -151,7 +151,7 @@ _CAPTCHA_BODY_MARKERS = ("captchaid", "captcha", "robot")
 
 CAPTCHA_USER_MESSAGE = (
     "Bambu Cloud is challenging this network with a CAPTCHA before it will accept a sign-in, "
-    "and there is no way to answer it from Bambuddy. Your email and password are not the "
+    "and there is no way to answer it from LayerPal. Your email and password are not the "
     "problem. The block is tied to your public IP address and normally clears by itself within "
     "a few hours — retrying repeatedly extends it. To sign in now, use 'Use access token "
     "instead' and paste a token taken from a browser session."
@@ -484,7 +484,7 @@ class BambuCloudService:
             return False
         logger.warning(
             "Bambu Cloud is challenging this network with a CAPTCHA — not sending the sign-in to %s. "
-            "The challenge cannot be answered from Bambuddy and normally clears within a few hours.",
+            "The challenge cannot be answered from LayerPal and normally clears within a few hours.",
             origin,
         )
         return True

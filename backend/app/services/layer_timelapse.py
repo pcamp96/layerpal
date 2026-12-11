@@ -214,7 +214,7 @@ class TimelapseSession:
         timeout = _STITCH_MIN_SECONDS
         # Marked before ffmpeg starts, so a restart in the middle of a stitch
         # (which can now run an hour) keeps the frames too.
-        self.mark_kept("The timelapse was being stitched when Bambuddy stopped.")
+        self.mark_kept("The timelapse was being stitched when LayerPal stopped.")
         try:
             process = await asyncio.create_subprocess_exec(
                 *cmd,

@@ -2360,7 +2360,7 @@ class GitHubRestoreService:
             keys = ", ".join(sorted(plan.address))
             tally.note(
                 "settingsAddressKept",
-                f"{keys} left as they are - they decide where Bambuddy sends data, emails or backups; change them "
+                f"{keys} left as they are - they decide where LayerPal sends data, emails or backups; change them "
                 "in Settings",
                 keys=keys,
                 count=len(plan.address),
@@ -2436,7 +2436,7 @@ class GitHubRestoreService:
             logger.warning("Could not reconfigure the MQTT relay after a settings restore", exc_info=True)
             tally.note(
                 "settingsMqttRelayFailed",
-                "MQTT settings restored, but the relay could not be reconnected — restart Bambuddy",
+                "MQTT settings restored, but the relay could not be reconnected — restart LayerPal",
             )
 
     async def _restore_kprofiles(self, db: AsyncSession, payload: dict, tally: _CategoryTally) -> None:

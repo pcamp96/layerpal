@@ -205,7 +205,7 @@ def _start_error_server(missing_packages: list):
     html = f"""<!DOCTYPE html>
 <html>
 <head>
-    <title>Bambuddy - Setup Required</title>
+    <title>LayerPal - Setup Required</title>
     <style>
         body {{
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -242,7 +242,7 @@ def _start_error_server(missing_packages: list):
         <div class="command">pip install -r requirements.lock</div>
         <p>Or if using a virtual environment:</p>
         <div class="command">./venv/bin/pip install -r requirements.lock</div>
-        <p class="note">After installing, restart Bambuddy:<br>
+        <p class="note">After installing, restart LayerPal:<br>
         <code>sudo systemctl restart bambuddy</code></p>
     </div>
 </body>
@@ -442,7 +442,7 @@ if not app_settings.debug:
     logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
     logging.getLogger("paho.mqtt").setLevel(logging.WARNING)
 
-logging.info("Bambuddy starting - debug=%s, log_level=%s", app_settings.debug, log_level_str)
+logging.info("LayerPal starting - debug=%s, log_level=%s", app_settings.debug, log_level_str)
 
 
 # Track active prints: {(printer_id, filename): archive_id}
@@ -4766,7 +4766,7 @@ async def _decide_outcome_for_external_print(db, printer_id: int, observed_name:
     if not expected or not observed or _dispatched_name_matches_echo(expected, observed):
         logger.info(
             "[CALLBACK] Not asking for the outcome on printer %s: queue item %s is still printing, so "
-            "Bambuddy dispatched this run and the item's own ask-for-outcome flag decides.",
+            "LayerPal dispatched this run and the item's own ask-for-outcome flag decides.",
             printer_id,
             dispatched_here.id,
         )
@@ -5626,12 +5626,12 @@ async def on_print_start(printer_id: int, data: dict):
                 if not _global_archives:
                     logger.info(
                         "[CALLBACK] Skipping archive: the global 'Auto-archive prints' switch "
-                        "(Settings > General > Archive Settings) is off, and Bambuddy did not start this print"
+                        "(Settings > General > Archive Settings) is off, and LayerPal did not start this print"
                     )
                 else:
                     logger.info(
                         "[CALLBACK] Skipping archive: auto-archive is off for printer %s, "
-                        "and Bambuddy did not start this print",
+                        "and LayerPal did not start this print",
                         printer_id,
                     )
                 if not notification_sent:
@@ -6217,7 +6217,7 @@ async def on_print_start(printer_id: int, data: dict):
                 storage.reason,
                 "no copy of it on external storage either"
                 if storage.probe_filename
-                else "the print file is not on storage Bambuddy can read over FTPS, so no path would find it",
+                else "the print file is not on storage LayerPal can read over FTPS, so no path would find it",
             )
 
         for try_filename in possible_names if not downloaded_filename and storage.reachable else []:
@@ -8159,7 +8159,7 @@ async def on_print_running_observed(printer_id: int, data: dict):
         if state is not None:
             authorization = await _is_bambuddy_authorized_print(printer_id, state, db)
             if authorization is True:
-                logger.info("[RESTART] Restored active Bambuddy print for printer %s", printer_id)
+                logger.info("[RESTART] Restored active LayerPal print for printer %s", printer_id)
 
             await _restore_usage_tracking_session(printer_id, state, db, logger)
             await _restore_printable_objects(printer_id, state, db, logger)
@@ -13555,7 +13555,7 @@ async def serve_frontend():
     if index_file.exists():
         return FileResponse(index_file, headers=_HTML_CACHE_HEADERS)
     return {
-        "message": "Bambuddy API",
+        "message": "LayerPal API",
         "docs": "/docs",
         "frontend": "Build and place React app in /static directory",
     }

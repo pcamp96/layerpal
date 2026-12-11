@@ -334,7 +334,7 @@ class ObicoDetectionService:
             self._no_verdict(
                 printer_id,
                 "bambuddy_internal_url and external_url settings are empty — Obico's ML API needs a reachable URL to fetch the snapshot from. "
-                "Set Settings → Failure Detection → Bambuddy Internal URL or Settings → Network → External URL.",
+                "Set Settings → Failure Detection → LayerPal Internal URL or Settings → Network → External URL.",
             )
             return
 

@@ -263,13 +263,17 @@ def _is_windows_installer_install() -> bool:
     return not (settings.app_dir / ".git").exists()
 
 
+_WINDOWS_INSTALLER_ALIASES = frozenset({"layerpal-windows-x64-setup.exe", "bambuddy-windows-x64-setup.exe"})
+
+
 def _find_windows_installer_asset(release_data: dict) -> str | None:
     """Pick the Windows installer .exe out of a GitHub release's assets list.
 
     Both filenames the workflow uploads end in ``windows-x64-setup.exe``
-    (versioned ``bambuddy-<version>-windows-x64-setup.exe`` and the
-    unversioned alias ``bambuddy-windows-x64-setup.exe`` on non-daily tags
-    only). Either works as a download URL; we prefer the versioned form
+    (versioned ``layerpal-<version>-windows-x64-setup.exe`` and the
+    unversioned alias ``layerpal-windows-x64-setup.exe`` on non-daily tags
+    only; releases from before the LayerPal rename used a ``bambuddy-``
+    prefix, which is still recognised). Either works as a download URL; we prefer the versioned form
     because it's the one guaranteed to exist on every release including
     dailies.
     """
@@ -283,7 +287,7 @@ def _find_windows_installer_asset(release_data: dict) -> str | None:
             continue
         if not name.endswith("windows-x64-setup.exe"):
             continue
-        if name == "bambuddy-windows-x64-setup.exe":
+        if name.lower() in _WINDOWS_INSTALLER_ALIASES:
             unversioned = url
         else:
             versioned = url
@@ -1025,9 +1029,9 @@ async def apply_update(
             "is_ha_addon": True,
             "is_docker": True,
             "message": (
-                "Bambuddy is running as a Home Assistant addon. "
+                "LayerPal is running as a Home Assistant addon. "
                 "Updates are managed by the Home Assistant Supervisor "
-                "(Settings → Add-ons → Bambuddy → Update)."
+                "(Settings → Add-ons → LayerPal → Update)."
             ),
         }
     if _is_docker_environment():
@@ -1050,7 +1054,7 @@ async def apply_update(
             "is_windows_installer": True,
             "message": (
                 "Windows installations are updated by re-running the installer. "
-                "Download the latest installer from the Bambuddy releases page."
+                "Download the latest installer from the LayerPal releases page."
             ),
         }
 

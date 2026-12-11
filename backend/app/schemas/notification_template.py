@@ -215,7 +215,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "estimated_time": "1h 23m",
         "eta": "15:53",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "print_complete": {
         "printer": "Bambu X1C",
@@ -227,7 +227,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "archive_id": "123",
         "run_id": "456",
         "timestamp": "2024-01-15 15:48",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "print_failed": {
         "printer": "Bambu X1C",
@@ -241,7 +241,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "archive_id": "123",
         "run_id": "456",
         "timestamp": "2024-01-15 15:15",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "print_stopped": {
         "printer": "Bambu X1C",
@@ -254,7 +254,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "archive_id": "123",
         "run_id": "456",
         "timestamp": "2024-01-15 15:00",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "print_progress": {
         "printer": "Bambu X1C",
@@ -263,14 +263,14 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "remaining_time": "0h 41m",
         "eta": "15:41",
         "timestamp": "2024-01-15 15:00",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "print_missing_spool_assignment": {
         "printer": "Bambu X1C",
         "missing_slots": "A1, A3",
         "missing_slot_details": "- A1: PLA Basic\n- A3: PETG HF",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "billing_charge_failed": {
         "printer": "Bambu X1C",
@@ -278,19 +278,19 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "archive_id": "123",
         "error": "The transaction could not be persisted",
         "timestamp": "2024-01-15 15:48",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "printer_offline": {
         "printer": "Bambu X1C",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "printer_error": {
         "printer": "Bambu X1C",
         "error_type": "AMS Error",
         "error_detail": "Filament slot 1 jammed",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "ai_failure_detection": {
         "printer": "Bambu X1C",
@@ -300,7 +300,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "print_quality": "2/10",
         "action": "pause",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "print_confirm_request": {
         "printer": "Bambu X1C",
@@ -311,18 +311,18 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "archive_id": "42",
         "finish_photo_url": "/api/v1/archives/42/photos/finish_20240115_143500_abc12345.jpg",
         "timestamp": "2024-01-15 14:35",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "plate_not_empty": {
         "printer": "Bambu X1C",
         "difference_percent": "12.4",
         "timestamp": "2024-01-15 09:00",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "plate_clear_required": {
         "printer": "Bambu X1C",
         "timestamp": "2024-01-15 15:48",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "filament_low": {
         "printer": "Bambu X1C",
@@ -330,13 +330,13 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "remaining_percent": "15",
         "color": "Black PLA",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "maintenance_due": {
         "printer": "Bambu X1C",
         "items": "• Nozzle cleaning (OVERDUE)\n• Carbon rod lubrication (Soon)",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "ams_humidity_high": {
         "printer": "Bambu X1C",
@@ -344,7 +344,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "humidity": "75",
         "threshold": "60",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "ams_temperature_high": {
         "printer": "Bambu X1C",
@@ -352,7 +352,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "temperature": "42",
         "threshold": "35",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "ams_drying_suspended": {
         "printer": "Bambu X1C",
@@ -361,7 +361,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "threshold": "14",
         "cycles": "2",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "ams_drying_not_heating": {
         "printer": "Bambu P2S",
@@ -370,7 +370,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "threshold": "60",
         "cycles": "2",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "bed_cooled": {
         "printer": "Bambu X1C",
@@ -378,28 +378,28 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "threshold": "35",
         "filename": "Benchy",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "ha_sensor_alert": {
         "printer": "Bambu X1C",
         "sensor": "Enclosure Door",
         "state": "open",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "location_ha_sensor_alert": {
         "location": "Drybox 1",
         "sensor": "Drybox 1 Humidity",
         "state": "68.00 %",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "first_layer_complete": {
         "printer": "Bambu X1C",
         "filename": "Benchy.3mf",
         "total_layers": "184",
         "timestamp": "2024-01-15 14:35",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "print_pause_upcoming": {
         "printer": "Bambu X1C",
@@ -409,10 +409,10 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "layer": "42",
         "total_layers": "120",
         "timestamp": "2024-01-15 16:00",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "test": {
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
         "timestamp": "2024-01-15 14:30",
     },
     # Queue notifications
@@ -420,14 +420,14 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "job_name": "Benchy.3mf",
         "target": "Bambu X1C",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "queue_job_assigned": {
         "job_name": "Benchy.3mf",
         "printer": "Bambu X1C #1",
         "target_model": "X1C",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "queue_job_started": {
         "printer": "Bambu X1C",
@@ -435,33 +435,33 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "estimated_time": "1h 23m",
         "eta": "15:53",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "queue_job_waiting": {
         "job_name": "Benchy.3mf",
         "target_model": "X1C",
         "waiting_reason": "Printer1 (needs PLA)",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "queue_job_skipped": {
         "printer": "Bambu X1C",
         "job_name": "Benchy.3mf",
         "reason": "Previous print failed",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "queue_job_failed": {
         "printer": "Bambu X1C",
         "job_name": "Benchy.3mf",
         "reason": "Upload failed: connection timeout",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "queue_completed": {
         "completed_count": "5",
         "timestamp": "2024-01-15 18:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "stock_reorder_alert": {
         "material": "PLA",
@@ -472,7 +472,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "rate_g_day": "18.5",
         "days_left": "22",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "stock_break_alert": {
         "material": "PLA",
@@ -484,18 +484,18 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "days_left": "8",
         "lead_time_days": "14",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     # User management notifications
     "user_created": {
         "username": "john_doe",
         "login_url": "https://bambuddy.example.com/login",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
         "timestamp": "2024-01-15 14:30",
     },
     "password_reset": {
         "username": "john_doe",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
         "timestamp": "2024-01-15 14:30",
     },
     # User email print notifications
@@ -504,7 +504,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "printer": "Bambu X1C",
         "filename": "Benchy.3mf",
         "timestamp": "2024-01-15 14:30",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "user_print_complete": {
         "username": "john_doe",
@@ -512,7 +512,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "filename": "Benchy.3mf",
         "finish_photo_url": "/api/v1/archives/123/photos/finish_20240115_154800_abc12345.jpg",
         "timestamp": "2024-01-15 15:48",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "user_print_failed": {
         "username": "john_doe",
@@ -520,7 +520,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "filename": "Benchy.3mf",
         "finish_photo_url": "/api/v1/archives/123/photos/finish_20240115_151500_def67890.jpg",
         "timestamp": "2024-01-15 15:15",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
     "user_print_stopped": {
         "username": "john_doe",
@@ -528,7 +528,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
         "filename": "Benchy.3mf",
         "finish_photo_url": "/api/v1/archives/123/photos/finish_20240115_150000_ghi11223.jpg",
         "timestamp": "2024-01-15 15:15",
-        "app_name": "Bambuddy",
+        "app_name": "LayerPal",
     },
 }
 

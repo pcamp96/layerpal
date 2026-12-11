@@ -37,7 +37,7 @@ class ManyfoldProvider(ModelProvider):
     auth = ProviderAuthConfig(
         auth_type=ProviderAuthType.ACCESS_TOKEN,
         display_label="Manyfold OAuth application",
-        description="Bambuddy signs in with the client ID and secret of an OAuth application created in Manyfold.",
+        description="LayerPal signs in with the client ID and secret of an OAuth application created in Manyfold.",
         credential_fields=("url", "client_id", "client_secret"),
         setup_hint="In Manyfold, open Settings -> API and create an application with the 'public read' scopes.",
     )

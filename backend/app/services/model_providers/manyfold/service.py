@@ -271,7 +271,7 @@ class ManyfoldService(ProviderService):
     def _raise_for(self, response: httpx.Response, what: str) -> None:
         status = response.status_code
         if status == 401:
-            raise ManyfoldAuthError("Manyfold did not accept Bambuddy's sign-in.")
+            raise ManyfoldAuthError("Manyfold did not accept LayerPal's sign-in.")
         if status == 403:
             raise ManyfoldForbiddenError(
                 f"Manyfold refused access to {what}. Check that the application has the 'read' scope "

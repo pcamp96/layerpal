@@ -3535,7 +3535,7 @@ async def scan_timelapse(
             raise HTTPException(
                 503,
                 f"Printer {printer.ip_address} is not answering its file service over TLS. "
-                "Bambuddy will try again shortly.",
+                "LayerPal will try again shortly.",
             )
         raise HTTPException(404, "No timelapse directory found on the printer")
 
@@ -4335,7 +4335,7 @@ def _confirm_page(glyph: str, heading: str, body: str) -> str:
     """The small HTML page every one-tap outcome link renders."""
     return (
         "<!doctype html><html><head><meta name='viewport' content='width=device-width, initial-scale=1'>"
-        "<title>Bambuddy</title></head>"
+        "<title>LayerPal</title></head>"
         "<body style='font-family: system-ui, sans-serif; background:#1a1d21; color:#fff; display:flex;"
         " align-items:center; justify-content:center; min-height:90vh; margin:0'>"
         f"<div style='text-align:center; padding:0 1.5rem; max-width:32rem'>"
@@ -4387,7 +4387,7 @@ async def _render_already_answered_page(
         "Already answered",
         f"<p style='color:#9ca3af'>{name}</p>"
         f"<p style='color:#9ca3af'>{recorded}</p>"
-        f"<p><a style='color:#00ae42' href='{link}'>Open this print in Bambuddy</a> to change it.</p>",
+        f"<p><a style='color:#00ae42' href='{link}'>Open this print in LayerPal</a> to change it.</p>",
     )
 
 

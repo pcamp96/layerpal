@@ -109,7 +109,7 @@ async def test_a_self_signed_certificate_is_named(tmp_path):
 
     assert result["success"] is False
     assert result["error"].startswith("Home Assistant's certificate is not trusted (self-signed certificate).")
-    assert "add it to Bambuddy's trust store" in result["error"]
+    assert "add it to LayerPal's trust store" in result["error"]
 
 
 async def test_a_certificate_for_another_hostname_is_named(tmp_path):

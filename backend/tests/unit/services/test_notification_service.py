@@ -2790,7 +2790,7 @@ class TestNtfyOutbound:
         notification client must too."""
         client = await service._get_client()
         try:
-            assert client.headers.get("user-agent") == "Bambuddy/1.0 (+https://github.com/maziggy/bambuddy)"
+            assert client.headers.get("user-agent") == "LayerPal/1.0 (+https://github.com/pcamp96/layerpal)"
         finally:
             await service.close()
 

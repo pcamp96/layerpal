@@ -129,9 +129,9 @@ def warn_if_running_on_uvloop(loop: asyncio.AbstractEventLoop | None = None) -> 
     if not running_on_uvloop(loop):
         return False
     logger.warning(
-        "Running on uvloop, which Bambuddy is not tested or shipped on. Virtual Printer FTP "
+        "Running on uvloop, which LayerPal is not tested or shipped on. Virtual Printer FTP "
         "uploads can be silently truncated on this loop (#1896). Add '%s' to the uvicorn "
-        "command in your service file and restart. Every installer Bambuddy ships already "
+        "command in your service file and restart. Every installer LayerPal ships already "
         "does this; a unit written by a third-party script, or one created before 2026-07-05, "
         "will not, and updating does not add it.",
         _LOOP_FLAG,

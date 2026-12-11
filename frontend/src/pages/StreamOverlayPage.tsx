@@ -334,7 +334,7 @@ export function StreamOverlayPage() {
   useEffect(() => {
     document.title = printer ? `${printer.name} - ${t('streamOverlay.title')}` : t('streamOverlay.title');
     return () => {
-      document.title = 'Bambuddy';
+      document.title = 'LayerPal';
     };
   }, [printer, t]);
 
@@ -494,13 +494,13 @@ export function StreamOverlayPage() {
       <div className="absolute top-4 right-4 z-10 flex flex-col items-end">
         {customLogo}
         <a
-          href="https://github.com/maziggy/bambuddy"
+          href="https://github.com/pcamp96/layerpal"
           target="_blank"
           rel="noopener noreferrer"
         >
           <img
-            src="/img/bambuddy_logo_dark_transparent.png"
-            alt="Bambuddy"
+            src="/img/layerpal_logo_dark.png"
+            alt="LayerPal"
             className={`classic-overlay__logo ${sizes.logoHeight} object-contain drop-shadow-lg hover:scale-105 transition-transform`}
           />
         </a>

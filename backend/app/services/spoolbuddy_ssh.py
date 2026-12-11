@@ -337,7 +337,7 @@ async def perform_ssh_update(device_id: str, ip_address: str, install_path: str 
             logger.warning(
                 "SpoolBuddy %s: pip install exited %s (continuing): %s", device_id, rc, (pip_output or stderr)[-500:]
             )
-            deps_note = f" (installing dependencies failed, exit {rc}: see the Bambuddy log)"
+            deps_note = f" (installing dependencies failed, exit {rc}: see the LayerPal log)"
 
         # Step 5: Restart daemon
         await _update_progress("updating", "Restarting daemon...")

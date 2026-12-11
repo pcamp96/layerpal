@@ -284,7 +284,30 @@ class TestReadState:
         assert not await svc.mark_read(db_session, "nope", None)
 
 
+def test_ships_with_no_feed():
+    # LayerPal has no feed yet; upstream's signed Bambuddy feed must not be fetched.
+    assert svc.FEED_URL == ""
+    assert svc.TRUSTED_KEYS == {}
+
+
 class TestRefresh:
+    @pytest.fixture(autouse=True)
+    def _a_feed_is_configured(self):
+        # LayerPal ships with no feed; these tests exercise a configured one.
+        with patch.object(svc, "FEED_URL", "https://feed.example/feed.json"):
+            yield
+
+    @pytest.mark.asyncio
+    async def test_no_feed_url_fetches_nothing(self, db_session):
+        with patch.object(svc, "FEED_URL", ""), patch.object(svc, "_download", AsyncMock()) as download:
+            assert await svc.refresh(db_session) is None
+        download.assert_not_called()
+
+    def test_no_feed_url_starts_no_loop(self):
+        with patch.object(svc, "FEED_URL", ""), patch.object(svc, "_task", None):
+            svc.start()
+            assert svc._task is None
+
     @pytest.mark.asyncio
     async def test_switched_off_fetches_nothing(self, db_session):
         db_session.add(Settings(key=svc.ENABLED_KEY, value="false"))
