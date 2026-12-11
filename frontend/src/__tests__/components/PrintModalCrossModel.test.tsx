@@ -194,8 +194,17 @@ describe('PrintModal cross-model mode on a multi-plate file', () => {
     reqUrls = [];
     mockBackend();
     server.use(
+      // The H2D version holds two of the three plates: versions whose plates
+      // differ keep a plate dropdown each, which is what these tests cover.
+      // Versions with the same plates share one plate grid instead (#3812,
+      // PrintModalAlternativesPlates.test.tsx).
       http.get('/api/v1/library/files/:id/plates', ({ params }) =>
-        HttpResponse.json({ file_id: Number(params.id), filename: 'x', plates: PLATES, is_multi_plate: true }),
+        HttpResponse.json({
+          file_id: Number(params.id),
+          filename: 'x',
+          plates: Number(params.id) === 12 ? PLATES.slice(0, 2) : PLATES,
+          is_multi_plate: true,
+        }),
       ),
       http.get('/api/v1/library/files/:id/filament-requirements', ({ request }) => {
         reqUrls.push(request.url);
@@ -218,6 +227,19 @@ describe('PrintModal cross-model mode on a multi-plate file', () => {
     // candidate list below is where a cross-model job picks its plates.
     expect(screen.queryByRole('button', { name: /Select All/i })).toBeNull();
     expect(await screen.findByLabelText('Quantity')).toBeInTheDocument();
+  });
+
+  it('sends a scheduled job that waits for a manual start (#3819)', async () => {
+    const user = userEvent.setup();
+    renderCrossModel();
+    await screen.findByText('x1c.gcode.3mf');
+
+    await user.click(screen.getByRole('button', { name: /^schedule$/i }));
+    await user.click(screen.getByLabelText(/require manual start/i));
+    await user.click(document.querySelector('button[type="submit"]') as HTMLElement);
+
+    await waitFor(() => expect(posted).not.toBeNull());
+    expect(posted!.manual_start).toBe(true);
   });
 
   it('queues the number of copies the user asked for', async () => {

@@ -66,6 +66,7 @@ class PrinterCallbacks:
     on_finish_photo_moment: Callable[[dict], None] | None = None
     on_ams_change: Callable[[list], None] | None = None
     on_fts_inlet_change: Callable[[int, str], None] | None = None
+    on_ams_presence_change: Callable[[int, int, bool], None] | None = None
     on_layer_change: Callable[[int], None] | None = None
     on_print_progress: Callable[[int], None] | None = None
     on_bed_temp_update: Callable[[float], None] | None = None

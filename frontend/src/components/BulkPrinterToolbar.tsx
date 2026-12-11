@@ -221,7 +221,7 @@ export function BulkPrinterToolbar({
         title={!hasPermission('printers:update') ? t('printers.permission.noEdit', 'No permission to edit printers') : selectedIds.size === 0 ? t('printers.bulk.noneSelected', 'Select at least one printer') : undefined}
       >
         <SlidersHorizontal className="w-3.5 h-3.5" />
-        Automation
+        {t('settings.tabs.automation', 'Automation')}
       </Button>
 
       <div className="w-px h-6 bg-bambu-dark-tertiary" />

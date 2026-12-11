@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ams3hDryerGridColumns,
+  rackHasLoadedSlot,
   ams3hSlotGridPlacement,
   amsHasLoadedTray,
   amsUnitSlotCount,
@@ -125,5 +126,13 @@ describe('AMS 3H card layout', () => {
     expect(ams3hDryerGridColumns(undefined)).toBeNull();
     expect(ams3hDryerGridColumns([])).toBeNull();
     expect(ams3hDryerGridColumns([4, 6])).toBeNull(); // slots 5 and 7 are in front
+  });
+});
+
+describe('rackHasLoadedSlot (#3531, #3737)', () => {
+  it('is true only for a slot the backend reports in its hotend', () => {
+    expect(rackHasLoadedSlot({ tray: [{ in_hotend: false }, { in_hotend: true }] })).toBe(true);
+    expect(rackHasLoadedSlot({ tray: [{ in_hotend: false }, { in_hotend: null }, {}] })).toBe(false);
+    expect(rackHasLoadedSlot({ tray: null })).toBe(false);
   });
 });

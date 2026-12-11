@@ -1,4 +1,5 @@
 import type { PrintQueueItem, Printer, CalibrationMode } from '../../api/client';
+import type { MixedFilament } from '../../types/plates';
 import type { VariantCandidate } from './VariantCandidates';
 import type { SeparateJobsProgress, SeparateJobsResume } from './separateJobs';
 
@@ -100,6 +101,8 @@ export interface PrintOptions {
   nozzle_offset_cali: CalibrationMode;
   // Ask for a post-print outcome verdict when this job completes (#1898)
   confirm_outcome: boolean;
+  // The file clears its own plate (plate changer or push-off): no plate confirmation after a successful print (#3576)
+  clears_plate: boolean;
   // Per-item preheat / heat-soak override (#1468). 'inherit' uses the global
   // Settings → Workflow toggle; 'on' / 'off' force the per-print decision.
   // chamber_target_override is non-null to bypass the per-filament-type
@@ -119,6 +122,7 @@ export const DEFAULT_PRINT_OPTIONS: PrintOptions = {
   timelapse: false,
   nozzle_offset_cali: 'auto',
   confirm_outcome: false,
+  clears_plate: false,
   preheat_override: 'inherit',
   preheat_chamber_target_override: null,
 };
@@ -138,6 +142,8 @@ export interface ScheduleOptions {
   requirePreviousSuccess: boolean;
   autoOffAfter: boolean;
   gcodeInjection: boolean;
+  /** The user's own label on the job, such as an order number (#3847). */
+  label: string;
   staggerEnabled: boolean;
   staggerGroupSize: number;
   staggerIntervalMinutes: number;
@@ -153,6 +159,7 @@ export const DEFAULT_SCHEDULE_OPTIONS: ScheduleOptions = {
   requirePreviousSuccess: false,
   autoOffAfter: false,
   gcodeInjection: false,
+  label: '',
   staggerEnabled: false,
   staggerGroupSize: 2,
   staggerIntervalMinutes: 5,
@@ -174,6 +181,7 @@ export interface PlateInfo {
   print_time_seconds: number | null;
   filament_used_grams: number | null;
   bed_type?: string | null;  // Build plate type for this plate, e.g. "Textured PEI Plate" (#1281)
+  mixed_filaments?: MixedFilament[];  // The mixes this plate prints (#3901)
 }
 
 /**
@@ -266,6 +274,8 @@ export interface FilamentReqsData {
      *  to make. */
     group?: RackGroupInfo;
   }>;
+  /** Mixed filaments the plate prints from the ones above (#3901); never mapped. */
+  mixed_filaments?: MixedFilament[];
 }
 
 /** A filament group's hotend requirements, from the 3MF (#1784). */
@@ -296,6 +306,10 @@ export interface FilamentMappingProps {
   printerId: number;
   /** Pre-fetched filament requirements data */
   filamentReqs: FilamentReqsData | undefined;
+  /** Filaments the file needs that the user's group may not use, as the
+   *  dialog's submit check sees them (#3522). `filamentReqs` can carry a
+   *  colour override in their place, so the banner must not judge those. */
+  blockedFilaments: string[];
   manualMappings: Record<number, number>;
   onManualMappingChange: (mappings: Record<number, number>) => void;
   onEstimatedCostChange?: (estimatedCost: number | null) => void;
@@ -309,6 +323,10 @@ export interface FilamentMappingProps {
   forceColorMatch?: Record<number, boolean>;
   /** Called when a slot's force-color-match checkbox is toggled. */
   onForceColorMatchChange?: (slotId: number, value: boolean) => void;
+  /** Slots whose tray is the one the job was saved with while the job keeps
+   *  its forced colour for them (#3711): shown as picked, but not a pick
+   *  made here, so they wait for the forced colour like an auto-filled slot. */
+  keptForcedSlots?: number[];
   /** Names the plate this panel maps, when one panel is rendered per selected
    *  plate. Each plate prints its own subset of the file's slots and gets its
    *  own AMS mapping, so the panels have to be told apart. */

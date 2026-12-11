@@ -1,6 +1,6 @@
 // Bambuddy Service Worker
-const CACHE_NAME = 'bambuddy-v32';
-const STATIC_CACHE = 'bambuddy-static-v31';
+const CACHE_NAME = 'bambuddy-v33';
+const STATIC_CACHE = 'bambuddy-static-v32';
 
 // Static assets to cache on install
 const STATIC_ASSETS = [
@@ -19,6 +19,8 @@ const STATIC_ASSETS = [
   // Self-hosted Inter font (#1460) - cached so the UI renders offline.
   '/fonts/inter-latin.woff2',
   '/fonts/inter-latin-ext.woff2',
+  // The Saudi riyal sign (#3845).
+  '/fonts/riyal-sign.woff',
 ];
 
 // <name>-<8-char hash>.<ext> directly under /assets/, as Vite emits them.
@@ -90,6 +92,10 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function isLoginPage(url) {
+  return url.origin === self.location.origin && (url.pathname === '/login' || url.pathname === '/login/');
+}
+
 // Fetch event - network-first for API, cache-first for static
 self.addEventListener('fetch', (event) => {
   const { request } = event;
@@ -119,6 +125,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Let Firefox load the OIDC callback and login document itself so it can
+  // update the tab's IP address space after leaving the identity provider.
+  if (request.mode === 'navigate') {
+    if (isLoginPage(url) || url.pathname.replace(/\/$/, '') === '/api/v1/auth/oidc/callback') {
+      return;
+    }
+  }
+
   // Skip camera stream/snapshot requests - Safari has issues with streaming through SW
   if (url.pathname.includes('/camera/stream') || url.pathname.includes('/camera/snapshot')) {
     return;
@@ -126,6 +140,11 @@ self.addEventListener('fetch', (event) => {
 
   // API requests - network first, no cache (real-time data is critical)
   if (url.pathname.startsWith('/api/')) {
+    // A worker fetch for a sibling request can close the shared HTTP/2
+    // connection while the login page is exchanging its one-time code.
+    if (request.referrer && isLoginPage(new URL(request.referrer))) {
+      return;
+    }
     event.respondWith(
       fetch(request).catch(() => {
         // Return offline response for API failures
