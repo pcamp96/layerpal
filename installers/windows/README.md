@@ -88,13 +88,14 @@ profile `campanale-llc`, endpoint `https://eus.codesigning.azure.net/`. The
 workflow logs in to Azure with OpenID Connect, so the repository holds no
 Azure secret. It needs:
 
-- Repository variables `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`: the Entra app
-  registration that has the **Artifact Signing Certificate Profile Signer**
-  role on the signing account.
+- A `release` environment in the repository, holding the variables
+  `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`: the Entra app registration with
+  the **Artifact Signing Certificate Profile Signer** role on the signing
+  account (the same app the Laser Workshop desktop build uses). Don't add
+  required reviewers to the environment, or the daily build waits for
+  approval every night.
 - A federated credential on that app for the subject
   `repo:pcamp96/layerpal:environment:release`.
-- A `release` environment in the repository. Don't add required reviewers
-  to it: the daily build would wait for approval every night.
 
 A local build is unsigned. Windows SmartScreen shows "Windows protected your
 PC" on first run; click **More info** → **Run anyway**.

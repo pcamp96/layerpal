@@ -12,7 +12,8 @@ name: Windows Installer
 # desktop app. Authentication is OpenID Connect: no Azure secret lives in
 # this repository. The signing job runs in the `release` environment, and the
 # Entra app registration trusts only that environment, so a workflow on any
-# other branch or a fork cannot get a token. Repository variables:
+# other branch or a fork cannot get a token. Variables on the `release`
+# environment (as on the Laser Workshop's `desktop-release` one):
 #
 #   AZURE_CLIENT_ID   Entra app (client) ID with the Artifact Signing
 #                     Certificate Profile Signer role on the account
