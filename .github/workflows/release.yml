@@ -97,7 +97,7 @@ jobs:
               echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            last_daily="$(git tag -l 'v*-daily.*' --sort=-creatordate | head -n1)"
+            last_daily="$(git tag -l 'v*-daily.*' --sort=-creatordate | sed -n 1p)"
             if [ "$EVENT" = "schedule" ] && [ -n "$last_daily" ] \
                && [ "$(git rev-list -n1 "$last_daily")" = "$sha" ]; then
               echo "::notice::main has not changed since $last_daily; no daily build today."
@@ -108,11 +108,13 @@ jobs:
             tag="v${version}"
           fi
 
+          # (No `| head` below: with pipefail, head closing the pipe early kills
+          # the writer with SIGPIPE and fails the step.)
           # The release notes list commits since the previous release on the
           # same track: the last daily for a daily, the last beta or stable
           # tag for those.
           if [ "$channel" = daily ]; then
-            previous="$(git tag -l 'v*-daily.*' --sort=-creatordate | grep -vx "$tag" | head -n1 || true)"
+            previous="$(git tag -l 'v*-daily.*' --sort=-creatordate | grep -vx "$tag" | sed -n 1p || true)"
           else
             previous="$(git describe --tags --abbrev=0 --exclude '*-daily.*' "${sha}^" 2>/dev/null || true)"
           fi
@@ -204,7 +206,7 @@ jobs:
             stable) pull_tag=latest ;;
             *)      pull_tag="$CHANNEL" ;;
           esac
-          installer="$(cd dist && ls layerpal-*-windows-x64-setup.exe | head -n1)"
+          installer="$(cd dist && ls layerpal-*-windows-x64-setup.exe | sed -n 1p)"
 
           {
             if [ "$CHANNEL" = daily ]; then
@@ -234,7 +236,7 @@ jobs:
               count="$(git rev-list --count --no-merges "$range")"
               echo "## Changes since ${PREVIOUS}"
               echo
-              git log --no-merges --format='- %s (%h)' "$range" | head -n 50
+              git log --no-merges -n 50 --format='- %s (%h)' "$range"
               if [ "$count" -gt 50 ]; then
                 echo "- …and $((count - 50)) more: https://github.com/${REPO}/compare/${PREVIOUS}...${TAG}"
               fi
