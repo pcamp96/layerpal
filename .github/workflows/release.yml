@@ -1,0 +1,291 @@
+name: Release
+
+# Builds and publishes a LayerPal release: the Docker image, the signed
+# Windows installer and the GitHub release that carries it.
+#
+# Channels, decided from the tag:
+#   v1.4.0                    stable  release, marked latest; images latest, beta, 1.4.0, 1.4
+#   v1.4.0b2                  beta    prerelease;             images beta, 1.4.0b2
+#   v1.4.0b2-daily.20261211   daily   prerelease;             images daily, 1.4.0b2-daily.20261211
+#
+# Stable and beta releases start when you push their tag. The tag must match
+# APP_VERSION in backend/app/core/config.py at that commit, because the
+# in-app updater compares the two:
+#
+#   git tag v1.4.0b2 && git push origin v1.4.0b2
+#
+# Daily builds run on a schedule from main. Each one tags the commit
+# v<APP_VERSION>-daily.<YYYYMMDD>, and only the newest daily release is kept.
+# A day with no new commits on main builds nothing. Dailies follow upstream's
+# rule and only run while APP_VERSION is a beta (X.Y.ZbN); run this workflow
+# by hand to cut a daily on demand.
+#
+# Everything runs in this one workflow because the daily tag is pushed with
+# GITHUB_TOKEN, and tag pushes made that way never start other workflows.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  schedule:
+    - cron: '0 7 * * *' # 07:00 UTC, 01:00 or 02:00 US Central
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Decide what to release
+    runs-on: ubuntu-latest
+    if: github.repository == 'pcamp96/layerpal'
+    permissions:
+      contents: write # pushes the daily tag
+    outputs:
+      skip: ${{ steps.plan.outputs.skip }}
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
+      channel: ${{ steps.plan.outputs.channel }}
+      sha: ${{ steps.plan.outputs.sha }}
+      previous: ${{ steps.plan.outputs.previous }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Plan the release
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          app_version="$(sed -n 's/^APP_VERSION = "\(.*\)"$/\1/p' backend/app/core/config.py)"
+          if [ -z "$app_version" ]; then
+            echo "::error::could not read APP_VERSION from backend/app/core/config.py"
+            exit 1
+          fi
+          sha="$(git rev-parse HEAD)"
+
+          if [ "$EVENT" = "push" ]; then
+            tag="$REF_NAME"
+            version="${tag#v}"
+            base="${version%%-daily.*}"
+            if [[ "$version" == *-daily.* ]]; then
+              channel=daily
+            elif [[ "$version" =~ [0-9]b[0-9]+$ ]]; then
+              channel=beta
+            elif [[ "$version" =~ ^[0-9]+(\.[0-9]+){2,3}$ ]]; then
+              channel=stable
+            else
+              echo "::error::tag $tag is not vX.Y.Z, vX.Y.ZbN or vX.Y.ZbN-daily.YYYYMMDD"
+              exit 1
+            fi
+            if [ "$base" != "$app_version" ]; then
+              echo "::error::tag $tag does not match APP_VERSION $app_version at $sha. Bump APP_VERSION in backend/app/core/config.py, or tag the commit that has it."
+              exit 1
+            fi
+          else
+            channel=daily
+            if ! [[ "$app_version" =~ [0-9]b[0-9]+$ ]]; then
+              echo "::notice::APP_VERSION $app_version is not a beta, so there is no daily build."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            last_daily="$(git tag -l 'v*-daily.*' --sort=-creatordate | head -n1)"
+            if [ "$EVENT" = "schedule" ] && [ -n "$last_daily" ] \
+               && [ "$(git rev-list -n1 "$last_daily")" = "$sha" ]; then
+              echo "::notice::main has not changed since $last_daily; no daily build today."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            version="${app_version}-daily.$(date -u +%Y%m%d)"
+            tag="v${version}"
+          fi
+
+          # The release notes list commits since the previous release on the
+          # same track: the last daily for a daily, the last beta or stable
+          # tag for those.
+          if [ "$channel" = daily ]; then
+            previous="$(git tag -l 'v*-daily.*' --sort=-creatordate | grep -vx "$tag" | head -n1 || true)"
+          else
+            previous="$(git describe --tags --abbrev=0 --exclude '*-daily.*' "${sha}^" 2>/dev/null || true)"
+          fi
+
+          {
+            echo "skip=false"
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "channel=$channel"
+            echo "sha=$sha"
+            echo "previous=$previous"
+          } >> "$GITHUB_OUTPUT"
+          echo "Releasing $tag ($channel) from $sha; previous release ${previous:-none}"
+
+      # A second daily on the same day (a manual run) moves that day's tag
+      # forward rather than failing.
+      - name: Push the daily tag
+        if: steps.plan.outputs.skip == 'false' && github.event_name != 'push'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          git tag -f "$TAG" "$SHA"
+          git push -f origin "refs/tags/$TAG"
+
+  docker:
+    name: Docker image
+    needs: prepare
+    if: needs.prepare.outputs.skip == 'false'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-ghcr.yml
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+      version: ${{ needs.prepare.outputs.version }}
+      channel: ${{ needs.prepare.outputs.channel }}
+
+  windows:
+    name: Windows installer
+    needs: prepare
+    if: needs.prepare.outputs.skip == 'false'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/windows-installer.yml
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+      version: ${{ needs.prepare.outputs.version }}
+      channel: ${{ needs.prepare.outputs.channel }}
+      sign: true
+
+  # Runs only when the image and the signed installer both succeeded, so a
+  # release never points at an image that doesn't exist or ships without its
+  # installer.
+  release:
+    name: GitHub release
+    needs: [prepare, docker, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      CHANNEL: ${{ needs.prepare.outputs.channel }}
+      SHA: ${{ needs.prepare.outputs.sha }}
+      PREVIOUS: ${{ needs.prepare.outputs.previous }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Download Windows installer
+        uses: actions/download-artifact@v7
+        with:
+          name: layerpal-windows-installer
+          path: dist
+
+      - name: Write release notes
+        run: |
+          set -euo pipefail
+          base="${VERSION%%-daily.*}"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/layerpal"
+          case "$CHANNEL" in
+            stable) pull_tag=latest ;;
+            *)      pull_tag="$CHANNEL" ;;
+          esac
+          installer="$(cd dist && ls layerpal-*-windows-x64-setup.exe | head -n1)"
+
+          {
+            if [ "$CHANNEL" = daily ]; then
+              echo "> Daily build from \`main\` ($(date -u +%Y-%m-%d)). It has the newest fixes and may have new bugs. Only the latest daily release is kept."
+              echo
+            elif [ "$CHANNEL" = beta ]; then
+              echo "> Beta release. Report problems at https://github.com/${REPO}/issues."
+              echo
+            fi
+            echo "## Install"
+            echo
+            echo "**Docker**"
+            echo
+            echo '```sh'
+            echo "docker pull ${image}:${VERSION}"
+            echo "# or follow the ${CHANNEL} channel:"
+            echo "docker pull ${image}:${pull_tag}"
+            echo '```'
+            echo
+            echo "**Windows:** download \`${installer}\` below. It's signed by Campanale LLC."
+            echo
+            echo "**Moving from Bambuddy?** The Windows installer offers to bring your Bambuddy data across. On Docker, point LayerPal at your existing Bambuddy data volume, or restore a Bambuddy backup in Settings > Backup. LayerPal is built on [Bambuddy](https://github.com/maziggy/bambuddy) and uses the same data."
+            echo
+
+            if [ -n "$PREVIOUS" ]; then
+              range="${PREVIOUS}..${SHA}"
+              count="$(git rev-list --count --no-merges "$range")"
+              echo "## Changes since ${PREVIOUS}"
+              echo
+              git log --no-merges --format='- %s (%h)' "$range" | head -n 50
+              if [ "$count" -gt 50 ]; then
+                echo "- …and $((count - 50)) more: https://github.com/${REPO}/compare/${PREVIOUS}...${TAG}"
+              fi
+              echo
+            fi
+
+            # Upstream's changelog section for this version, when it has one.
+            notes="$(sed -n "/^## \[${base}\]/,/^## \[/{/^## \[/!p}" CHANGELOG.md | sed 's/@\([A-Za-z0-9_-]*\)/\1/g')"
+            if [ -n "$(echo "$notes" | tr -d '[:space:]')" ]; then
+              echo "## Changelog for ${base}"
+              echo
+              echo "$notes"
+            fi
+          } > notes.md
+
+          # GitHub rejects release bodies over 125,000 characters.
+          if [ "$(wc -c < notes.md)" -gt 120000 ]; then
+            head -c 120000 notes.md > notes.trimmed
+            printf '\n\n_Notes trimmed; see the full [CHANGELOG.md](https://github.com/%s/blob/%s/CHANGELOG.md)._\n' "$REPO" "$TAG" >> notes.trimmed
+            mv notes.trimmed notes.md
+          fi
+          wc -c notes.md
+
+      # Only the newest daily release is kept. Older daily tags go with them.
+      - name: Remove older daily releases
+        if: needs.prepare.outputs.channel == 'daily'
+        run: |
+          set -euo pipefail
+          gh release list --repo "$REPO" --limit 100 --json tagName \
+            --jq '.[].tagName | select(test("-daily\\."))' |
+          while read -r old; do
+            [ "$old" = "$TAG" ] && continue
+            echo "deleting $old"
+            gh release delete "$old" --repo "$REPO" --yes --cleanup-tag || true
+          done
+
+      - name: Publish the release
+        run: |
+          set -euo pipefail
+          flags=()
+          if [ "$CHANNEL" = stable ]; then
+            flags+=(--latest)
+          else
+            flags+=(--prerelease --latest=false)
+          fi
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            # A re-run: refresh the notes and replace the assets.
+            gh release edit "$TAG" --repo "$REPO" --notes-file notes.md "${flags[@]}"
+            gh release upload "$TAG" --repo "$REPO" --clobber dist/*.exe
+          else
+            gh release create "$TAG" --repo "$REPO" --verify-tag \
+              --title "LayerPal ${VERSION}" --notes-file notes.md "${flags[@]}" dist/*.exe
+          fi
+          echo "https://github.com/${REPO}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"

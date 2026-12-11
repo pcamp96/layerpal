@@ -1,15 +1,39 @@
 name: Publish Docker image
 
-# LayerPal's server image: ghcr.io/<owner>/layerpal. `latest` follows the
-# default branch (main); every build also gets a branch tag and a
-# sha- tag. Run it by hand on any branch to get a test image for that branch.
+# LayerPal's server image: ghcr.io/<owner>/layerpal.
+#
+# Tags, by what triggered the build:
+#   push to main            main, sha-<short>          (edge, every commit)
+#   release.yml, daily      daily, <version>-daily.<date>
+#   release.yml, beta       beta, <version>
+#   release.yml, stable     latest, beta, <version>, <major>.<minor>
+#
+# `latest` only ever moves on a stable release. Stable releases move `beta`
+# too, so the beta channel is always "the newest beta or stable". Releases
+# come through release.yml (workflow_call) rather than a tag trigger here:
+# the daily build pushes its tag with GITHUB_TOKEN, and tags pushed that way
+# never start other workflows.
+#
+# Run it by hand on any branch to get a test image tagged with that branch.
 
 on:
   push:
     branches: [main]
-    tags:
-      - "v*"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to build
+        type: string
+        required: true
+      version:
+        description: Release version without the leading v (1.3.3b1, 1.3.3b1-daily.20261211)
+        type: string
+        required: true
+      channel:
+        description: stable, beta or daily
+        type: string
+        required: true
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/layerpal
@@ -19,8 +43,10 @@ permissions:
   packages: write
 
 concurrency:
-  group: publish-ghcr-${{ github.ref }}
-  cancel-in-progress: true
+  group: publish-ghcr-${{ inputs.version || github.ref }}
+  # A newer commit on main replaces the image build in flight; a release
+  # build always runs to the end.
+  cancel-in-progress: ${{ inputs.version == '' }}
 
 jobs:
   docker:
@@ -31,6 +57,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -45,16 +73,47 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Release builds get their tags here; branch builds leave the list
+      # empty and fall through to the branch/sha rules in the metadata step.
+      - name: Release tags
+        id: release
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          tags="type=raw,value=${VERSION}"
+          case "$CHANNEL" in
+            daily)  tags="$tags"$'\n'"type=raw,value=daily" ;;
+            beta)   tags="$tags"$'\n'"type=raw,value=beta" ;;
+            stable)
+              minor="$(echo "$VERSION" | cut -d. -f1-2)"
+              tags="$tags"$'\n'"type=raw,value=latest"$'\n'"type=raw,value=beta"$'\n'"type=raw,value=${minor}"
+              ;;
+            *) echo "::error::unknown channel '$CHANNEL'"; exit 1 ;;
+          esac
+          {
+            echo "tags<<EOF"
+            echo "$tags"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "$tags"
+
       - name: Docker metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE_NAME }}
+          # metadata-action would otherwise add `latest` on its own for some
+          # events; `latest` is reserved for stable releases.
+          flavor: latest=false
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=branch
-            type=ref,event=tag
-            type=sha,prefix=sha-
+            ${{ steps.release.outputs.tags }}
+            type=ref,event=branch,enable=${{ inputs.version == '' }}
+            type=sha,prefix=sha-,enable=${{ inputs.version == '' }}
+          labels: |
+            org.opencontainers.image.version=${{ inputs.version || github.ref_name }}
 
       - name: Build and push
         uses: docker/build-push-action@v6

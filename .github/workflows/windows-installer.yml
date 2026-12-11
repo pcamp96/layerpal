@@ -1,85 +1,74 @@
 name: Windows Installer
 
-# Build the Windows installer .exe.
+# Build the LayerPal Windows installer .exe, optionally Authenticode-signed.
 #
 # Triggers:
-#   - Tag push matching v* (release builds, uploaded as a release asset)
-#   - Manual dispatch (for testing the build pipeline)
+#   - release.yml (workflow_call) for every stable, beta and daily release.
+#     release.yml attaches the uploaded installer to the GitHub release.
+#   - Manual dispatch, to test the build (and, with `sign`, the signing).
 #
-# Release tags are Authenticode-signed through the SignPath Foundation OSS
-# program. Daily prereleases are deliberately left unsigned so they don't burn
-# the OSS signing quota; use the `sign` dispatch input to exercise the signing
-# path by hand.
+# Signing uses Azure Artifact Signing (formerly Trusted Signing) with the
+# Campanale LLC certificate profile, the same account as the Laser Workshop
+# desktop app. Authentication is OpenID Connect: no Azure secret lives in
+# this repository. The signing job runs in the `release` environment, and the
+# Entra app registration trusts only that environment, so a workflow on any
+# other branch or a fork cannot get a token. Repository variables:
 #
-# The work is split across two jobs on purpose. Signing requests against the
-# Foundation *production* certificate require a human to approve them in the
-# SignPath UI, so the submit step can sit waiting for up to an hour. Keeping
-# the compile in its own job means that wait doesn't hold the build hostage:
-# the unsigned artifact is already uploaded and addressable by id, so a missed
-# approval window is recovered by re-running `publish` alone rather than
-# rebuilding the installer from scratch.
+#   AZURE_CLIENT_ID   Entra app (client) ID with the Artifact Signing
+#                     Certificate Profile Signer role on the account
+#   AZURE_TENANT_ID   Entra tenant ID
 #
-# Note that `publish` runs for unsigned builds too -- it is the single place
-# that produces the release-facing artifact, so the daily-prerelease path and
-# the signed-tag path share one set of alias/upload/attach steps.
+# Every release is signed, dailies included: Artifact Signing bills per
+# signature, not per approval, and an unsigned daily trips SmartScreen for
+# exactly the people testing it.
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       sign:
-        description: 'Submit the installer to SignPath for signing'
+        description: 'Sign the installer with Azure Artifact Signing'
         type: boolean
         default: false
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to build
+        type: string
+        required: true
+      version:
+        description: Installer version without the leading v (1.3.3b1, 1.3.3b1-daily.20261211)
+        type: string
+        required: true
+      channel:
+        description: stable, beta or daily
+        type: string
+        required: true
+      sign:
+        type: boolean
+        default: true
 
-# Least-privilege per CodeQL actions/missing-workflow-permissions.
-# contents: write is required by softprops/action-gh-release to attach
-# the .exe to a tag release; the manual-dispatch path doesn't trigger
-# that step and could run with read-only, but a single workflow-level
-# block keeps the surface auditable in one place.
-# actions: read lets the SignPath connector download the uploaded artifact
-# through the API (and lets download-artifact do the same in `publish`). Declaring
-# a permissions block at all drops every scope we don't name to `none`, so the
-# signing step fails to fetch the artifact without it.
+# id-token: write lets azure/login trade the job's OIDC token for an Azure
+# token. Declaring a permissions block at all drops every scope we don't name
+# to `none`.
 permissions:
-  contents: write
-  actions: read
+  contents: read
+  id-token: write
 
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    environment: ${{ inputs.sign && 'release' || '' }}
 
-    outputs:
-      # The artifact id is how SignPath addresses the thing to sign; see the
-      # upload step below for why that indirection exists.
-      artifact-id: ${{ steps.upload_unsigned.outputs.artifact-id }}
-      sign: ${{ steps.decide.outputs.sign }}
+    env:
+      SIGN: ${{ inputs.sign && 'true' || 'false' }}
+      INSTALLER_VERSION: ${{ inputs.version }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      # Sign real release tags but not `-daily.` prereleases, and let a manual
-      # run opt in. GitHub's `||` returns the *last* operand when everything is
-      # falsy (an empty string here, not `false`), so this normalises the answer
-      # to the literal strings 'true'/'false' once, in one place, and every use
-      # site compares against 'true' rather than treating it as a boolean.
-      # Echoing the decision makes "why wasn't my tag signed?" answerable from
-      # the run log alone.
-      - name: Decide whether this build gets signed
-        id: decide
-        shell: bash
-        run: |
-          if [ "${{ (startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-daily.')) || inputs.sign }}" = "true" ]; then
-            echo "sign=true" >> "$GITHUB_OUTPUT"
-            echo "signing ENABLED for $GITHUB_REF"
-          else
-            echo "sign=false" >> "$GITHUB_OUTPUT"
-            echo "signing SKIPPED for $GITHUB_REF"
-          fi
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -102,92 +91,106 @@ jobs:
       - name: Compile installer (ISCC)
         working-directory: installers/windows
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" bambuddy.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" layerpal.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
         shell: pwsh
 
-      # SignPath signs a *GitHub artifact*, not a workspace path: the connector
-      # pulls the artifact back out through the API, which is why this upload
-      # has to happen before signing and why upload-artifact must be v4 or newer
-      # (older versions expose no `artifact-id` output). Kept as a separate,
-      # clearly-named artifact so an unsigned build is never mistaken for a
-      # signed one when downloading from the run page.
-      - name: Upload unsigned installer
-        id: upload_unsigned
-        uses: actions/upload-artifact@v7
-        with:
-          name: bambuddy-windows-installer-unsigned
-          path: installers/windows/build/output/*.exe
-          if-no-files-found: error
-          # Only needed while SignPath fetches it during this run; the default
-          # 90 days of every daily build filled the account's Actions storage.
-          retention-days: 1
-
-  publish:
-    needs: build
-    runs-on: windows-latest
-    # Sized to sit outside the signing wait below: an hour for a human to
-    # approve the request in the SignPath UI, plus headroom for the download,
-    # verification and upload either side of it.
-    timeout-minutes: 70
-
-    env:
-      SIGN: ${{ needs.build.outputs.sign }}
-
-    steps:
-      # Rehydrate the compiled installer into the same path the build job used,
-      # so every step below is identical whether or not signing ran. No checkout
-      # is needed here -- nothing in this job reads the repository.
-      - name: Download unsigned installer
-        uses: actions/download-artifact@v7
-        with:
-          name: bambuddy-windows-installer-unsigned
-          path: installers/windows/build/output
-
-      # The artifact arrives at SignPath as a .zip (that is simply what
-      # upload-artifact produces), so the artifact configuration on the SignPath
-      # side describes a <zip-file> wrapping the <pe-file>. With skip-decompress
-      # left at its default the signed archive is extracted again here, so
-      # `signed/` ends up holding the bare .exe.
-      #
-      # The wait timeout is explicit because the action defaults to 600s, which
-      # is fine for the auto-approved test policy but far too short once a human
-      # has to approve each production request by hand.
-      - name: Sign installer (SignPath)
-        if: env.SIGN == 'true'
-        uses: signpath/github-action-submit-signing-request@v2
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          # Not a credential -- the organization ID appears in ordinary SignPath
-          # URLs and is useless without the API token above.
-          organization-id: '4d7e5b59-d0fb-4a6b-b385-b861e18c6386'
-          project-slug: 'bambuddy'
-          signing-policy-slug: 'test-signing'
-          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
-          wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: '3600'
-          output-artifact-directory: installers/windows/build/signed
-
-      # Replace the unsigned binary in-place so every downstream step (alias,
-      # artifact upload, release attachment) keeps working off one directory and
-      # cannot accidentally publish the unsigned copy.
-      - name: Promote signed installer
-        if: env.SIGN == 'true'
+      # Install the build on the (throwaway) runner the way someone moving
+      # from Bambuddy would: a registered Bambuddy service holding port 8000
+      # and a Bambuddy data folder. Then check that Setup copied the data,
+      # turned Bambuddy off, and that LayerPal starts on that data and serves
+      # the dashboard. Runs before signing, so a broken build never costs a
+      # signature.
+      - name: Smoke-test the installer (fresh install, Bambuddy import)
         shell: pwsh
-        working-directory: installers/windows/build
         run: |
-          $signed = @(Get-ChildItem -Path signed -Filter *.exe)
-          if ($signed.Count -ne 1) {
-            throw "expected exactly one signed .exe, found $($signed.Count)"
-          }
-          Move-Item -Force $signed[0].FullName (Join-Path output $signed[0].Name)
-          Write-Host "promoted signed installer: $($signed[0].Name)"
+          $ErrorActionPreference = 'Stop'
+          $nssm = "$env:GITHUB_WORKSPACE\installers\windows\vendor\nssm.exe"
+          $bbData = 'C:\ProgramData\Bambuddy\data'
+          $lpData = 'C:\ProgramData\LayerPal\data'
 
-      # Fail loudly rather than shipping an unsigned .exe under a signed
-      # release. The test certificate is self-signed, so Windows reports the
-      # signature as untrusted (`UnknownError`) -- that is expected and is not
-      # what this checks. Only the absence of a signature is treated as a
-      # failure; swap in a stricter assertion once the production certificate
-      # is imported.
+          # A stand-in Bambuddy: a real (empty) SQLite database, an archive
+          # file to follow through the copy, and a service listening on 8000.
+          New-Item -ItemType Directory -Force "$bbData\archive" | Out-Null
+          python -c "import sqlite3,sys; sqlite3.connect(sys.argv[1]).execute('create table t(x)').connection.commit()" "$bbData\bambuddy.db"
+          Set-Content "$bbData\archive\marker.txt" 'from bambuddy'
+          $listener = "$env:RUNNER_TEMP\fake-bambuddy.py"
+          Set-Content $listener 'import http.server; http.server.HTTPServer(("0.0.0.0", 8000), http.server.SimpleHTTPRequestHandler).serve_forever()'
+          $py = (Get-Command python).Source
+          & $nssm install Bambuddy $py $listener | Out-Null
+          & $nssm start Bambuddy | Out-Null
+          if ((Get-Service Bambuddy).Status -ne 'Running') { throw 'fake Bambuddy service did not start' }
+
+          $setup = Get-ChildItem installers\windows\build\output\layerpal-*-windows-x64-setup.exe | Select-Object -First 1
+          $log = "$env:RUNNER_TEMP\setup.log"
+          $p = Start-Process -FilePath $setup.FullName -Wait -PassThru -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/BAMBUDDY=copy', "/LOG=$log")
+          try {
+            if ($p.ExitCode -ne 0) { throw "Setup exited with $($p.ExitCode)" }
+            if (-not (Test-Path "$lpData\bambuddy.db")) { throw 'bambuddy.db was not copied into LayerPal' }
+            if ((Get-Content "$lpData\archive\marker.txt") -ne 'from bambuddy') { throw 'archive was not copied' }
+            if (-not (Test-Path "$bbData\bambuddy.db")) { throw 'copy mode removed the Bambuddy data' }
+            $bb = Get-CimInstance Win32_Service -Filter "Name='Bambuddy'"
+            if ($bb.State -ne 'Stopped' -or $bb.StartMode -ne 'Disabled') {
+              throw "Bambuddy service is $($bb.State)/$($bb.StartMode), expected Stopped/Disabled"
+            }
+            if ((Get-Service LayerPal).Status -ne 'Running') { throw 'LayerPal service is not running' }
+
+            $ok = $false
+            foreach ($i in 1..60) {
+              try {
+                $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://localhost:8000/
+                if ($r.StatusCode -eq 200 -and $r.Content -match 'LayerPal') { $ok = $true; break }
+              } catch { }
+              Start-Sleep -Seconds 3
+            }
+            if (-not $ok) { throw 'LayerPal did not serve its dashboard on port 8000 within 3 minutes' }
+            Write-Host 'Installer smoke test passed: data copied, Bambuddy disabled, LayerPal serving on 8000.'
+          } catch {
+            Write-Host '--- setup log ---'; Get-Content $log -ErrorAction SilentlyContinue
+            Write-Host '--- bambuddy-import.log ---'; Get-Content 'C:\ProgramData\LayerPal\logs\bambuddy-import.log' -ErrorAction SilentlyContinue
+            Write-Host '--- service-stderr.log ---'; Get-Content 'C:\ProgramData\LayerPal\logs\service-stderr.log' -Tail 80 -ErrorAction SilentlyContinue
+            throw
+          }
+
+      - name: Azure login (code signing)
+        if: env.SIGN == 'true'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      # Only the Azure CLI login above can succeed on a hosted runner, so every
+      # other credential type is skipped rather than tried and timed out.
+      - name: Sign installer (Azure Artifact Signing)
+        if: env.SIGN == 'true'
+        uses: Azure/artifact-signing-action@v2
+        with:
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: personal-signing
+          certificate-profile-name: campanale-llc
+          files-folder: ${{ github.workspace }}\installers\windows\build\output
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: LayerPal Setup
+          description-url: https://github.com/pcamp96/layerpal
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: false
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+
+      # Fail loudly rather than shipping an unsigned or badly signed .exe. The
+      # Artifact Signing chain is publicly trusted, so anything but Valid is
+      # a real failure.
       - name: Verify signature
         if: env.SIGN == 'true'
         shell: pwsh
@@ -195,56 +198,39 @@ jobs:
         run: |
           Get-ChildItem -Filter *.exe | ForEach-Object {
             $sig = Get-AuthenticodeSignature $_.FullName
-            if ($sig.Status -eq 'NotSigned') {
-              throw "$($_.Name) carries no Authenticode signature"
-            }
             Write-Host "$($_.Name): $($sig.Status) / $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') {
+              throw "$($_.Name) is not validly signed ($($sig.Status)): $($sig.StatusMessage)"
+            }
           }
 
-      # Stable + beta tag releases (e.g. v0.2.5b1, v0.3.0) get an unversioned
-      # copy alongside the versioned filename so external surfaces (website,
-      # wiki, newsletters) can link to a stable URL that survives version
+      # Stable and beta releases get an unversioned copy alongside the
+      # versioned filename, so docs can link to a URL that survives version
       # bumps:
       #
-      #   https://github.com/maziggy/bambuddy/releases/latest/download/bambuddy-windows-x64-setup.exe
+      #   https://github.com/pcamp96/layerpal/releases/latest/download/layerpal-windows-x64-setup.exe
       #
-      # GitHub's `latest` redirect excludes prereleases, so this URL always
-      # points at whatever was released as a full release. Daily prereleases
-      # are excluded from the alias because (a) the unversioned name would be
-      # semantically confusing next to the date-stamped versioned name on a
-      # daily prerelease page, and (b) there's no stable "latest daily" URL
-      # anyway (`latest` skips prereleases), so the alias adds no value there.
-      #
-      # Runs after signing so the alias is a copy of the *signed* binary.
-      #
-      # This and the two steps after it carry no `always()`/`failure()`, so
-      # GitHub ANDs an implicit `success()` into each. A failed or timed-out
-      # signing therefore skips the alias, the artifact upload and the release
-      # attachment -- an unsigned .exe cannot reach a release. Preserve that
-      # property through any future edit.
-      - name: Create unversioned alias (non-daily tags only)
-        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-daily.')
+      # GitHub's `latest` redirect skips prereleases, so that URL always means
+      # the newest stable release. Dailies get no alias: there is no "latest
+      # daily" URL for it to serve. Runs after signing, so the alias is a copy
+      # of the signed binary, and with no `always()` a failed signing skips
+      # it and the upload below, so an unsigned .exe can't reach a release.
+      - name: Create unversioned alias (stable and beta only)
+        if: inputs.channel == 'stable' || inputs.channel == 'beta'
         shell: pwsh
         working-directory: installers/windows/build/output
         run: |
-          $versioned = Get-ChildItem -Filter "bambuddy-*-windows-x64-setup.exe" | Select-Object -First 1
+          $versioned = Get-ChildItem -Filter "layerpal-*-windows-x64-setup.exe" | Select-Object -First 1
           if (-not $versioned) { throw "no versioned installer .exe found" }
-          Copy-Item $versioned.FullName "bambuddy-windows-x64-setup.exe"
-          Write-Host "alias: bambuddy-windows-x64-setup.exe -> $($versioned.Name)"
+          Copy-Item $versioned.FullName "layerpal-windows-x64-setup.exe"
+          Write-Host "alias: layerpal-windows-x64-setup.exe -> $($versioned.Name)"
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v7
         with:
-          name: bambuddy-windows-installer
+          name: layerpal-windows-installer
           path: installers/windows/build/output/*.exe
           if-no-files-found: error
-          # Release tags attach the installer to the release below; the run
-          # copy is only for downloading a manual or daily build.
+          # release.yml attaches the installer to the release within the same
+          # run; this copy is only for downloading a manual build.
           retention-days: 7
-
-      - name: Attach installer to release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: installers/windows/build/output/*.exe
-          fail_on_unmatched_files: true

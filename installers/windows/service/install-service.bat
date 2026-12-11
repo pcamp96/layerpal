@@ -1,9 +1,9 @@
 @echo off
-REM Register Bambuddy as a Windows service via NSSM.
+REM Register LayerPal as a Windows service via NSSM.
 REM
 REM Called from Inno Setup's [Run] section. Arguments:
-REM   %1 = install dir (e.g. C:\Program Files\Bambuddy)
-REM   %2 = data dir   (e.g. C:\ProgramData\Bambuddy)
+REM   %1 = install dir (e.g. C:\Program Files\LayerPal)
+REM   %2 = data dir   (e.g. C:\ProgramData\LayerPal)
 REM   %3 = port       (e.g. 8000)
 REM
 REM If the service already exists (re-install / upgrade), remove and
@@ -15,6 +15,7 @@ set "INSTALL_DIR=%~1"
 set "DATA_ROOT=%~2"
 set "PORT=%~3"
 
+set "SERVICE=LayerPal"
 set "NSSM=%INSTALL_DIR%\bin\nssm.exe"
 set "PYTHON=%INSTALL_DIR%\python\python.exe"
 set "APP_DIR=%INSTALL_DIR%\app"
@@ -24,8 +25,8 @@ set "LOG_DIR=%DATA_ROOT%\logs"
 
 REM Stop and remove any previous registration. Errors are non-fatal —
 REM "service not found" returns non-zero and we want to proceed.
-"%NSSM%" stop Bambuddy 2>nul
-"%NSSM%" remove Bambuddy confirm 2>nul
+"%NSSM%" stop %SERVICE% 2>nul
+"%NSSM%" remove %SERVICE% confirm 2>nul
 
 REM Register the service. NSSM wraps uvicorn so Windows treats it as a
 REM proper service (autostart, recovery, supervised restart).
@@ -34,17 +35,17 @@ REM --timeout-graceful-shutdown required: uvicorn otherwise waits forever for
 REM in-flight requests, and an MJPEG camera stream is a response that never
 REM completes — one open camera tile hangs the stop until NSSM force-kills,
 REM skipping the WAL checkpoint and the MQTT / virtual-printer teardown.
-"%NSSM%" install Bambuddy "%PYTHON%" "-m uvicorn backend.app.main:app --host 0.0.0.0 --port %PORT% --loop asyncio --timeout-graceful-shutdown 5"
+"%NSSM%" install %SERVICE% "%PYTHON%" "-m uvicorn backend.app.main:app --host 0.0.0.0 --port %PORT% --loop asyncio --timeout-graceful-shutdown 5"
 if errorlevel 1 (
     echo [install-service] nssm install failed
     exit /b 1
 )
 
 REM Service configuration
-"%NSSM%" set Bambuddy AppDirectory "%APP_DIR%"
-"%NSSM%" set Bambuddy DisplayName "Bambuddy"
-"%NSSM%" set Bambuddy Description "Bambuddy — local-first Bambu Lab printer manager"
-"%NSSM%" set Bambuddy Start SERVICE_AUTO_START
+"%NSSM%" set %SERVICE% AppDirectory "%APP_DIR%"
+"%NSSM%" set %SERVICE% DisplayName "LayerPal"
+"%NSSM%" set %SERVICE% Description "LayerPal — local-first 3D printer farm manager, built on Bambuddy"
+"%NSSM%" set %SERVICE% Start SERVICE_AUTO_START
 
 REM Shutdown behaviour. NSSM's stop sequence is Ctrl-C, then WM_CLOSE, then a
 REM thread message, then TerminateProcess — each with a 1500 ms default wait.
@@ -56,24 +57,24 @@ REM
 REM Skip=6 drops the WM_CLOSE (2) and thread-message (4) methods: uvicorn is a
 REM console app with no window and no message loop, so both were only burning
 REM another 3 seconds before the kill. Ctrl-C is the one that works.
-"%NSSM%" set Bambuddy AppStopMethodSkip 6
-"%NSSM%" set Bambuddy AppStopMethodConsole 15000
+"%NSSM%" set %SERVICE% AppStopMethodSkip 6
+"%NSSM%" set %SERVICE% AppStopMethodConsole 15000
 
 REM Environment: point DATA_DIR + LOG_DIR at ProgramData, prepend our
 REM bin/ to PATH so ffmpeg/ffprobe are found by the shutil.which() lookup
 REM in backend/app/services/layer_timelapse.py.
-"%NSSM%" set Bambuddy AppEnvironmentExtra ^
+"%NSSM%" set %SERVICE% AppEnvironmentExtra ^
     "DATA_DIR=%DATA_DIR%" ^
     "LOG_DIR=%LOG_DIR%" ^
     "PORT=%PORT%" ^
     "PATH=%BIN_DIR%;%PATH%"
 
 REM Stdout / stderr capture. Rotate at 10MB.
-"%NSSM%" set Bambuddy AppStdout "%LOG_DIR%\service-stdout.log"
-"%NSSM%" set Bambuddy AppStderr "%LOG_DIR%\service-stderr.log"
-"%NSSM%" set Bambuddy AppRotateFiles 1
-"%NSSM%" set Bambuddy AppRotateOnline 1
-"%NSSM%" set Bambuddy AppRotateBytes 10485760
+"%NSSM%" set %SERVICE% AppStdout "%LOG_DIR%\service-stdout.log"
+"%NSSM%" set %SERVICE% AppStderr "%LOG_DIR%\service-stderr.log"
+"%NSSM%" set %SERVICE% AppRotateFiles 1
+"%NSSM%" set %SERVICE% AppRotateOnline 1
+"%NSSM%" set %SERVICE% AppRotateBytes 10485760
 
 REM Run as LocalSystem (default). Required for binding 322/990/8883 if
 REM the user later enables the Virtual Printer feature. Most non-VP
@@ -82,12 +83,12 @@ REM identity changes are disruptive — pick the broader one once.
 
 REM Start the service. If it fails to start, NSSM exits non-zero and
 REM Inno Setup will surface this to the user.
-"%NSSM%" start Bambuddy
+"%NSSM%" start %SERVICE%
 if errorlevel 1 (
     echo [install-service] nssm start failed — check %LOG_DIR%\service-stderr.log
     exit /b 1
 )
 
-echo [install-service] Bambuddy service registered and started on port %PORT%
+echo [install-service] LayerPal service registered and started on port %PORT%
 endlocal
 exit /b 0

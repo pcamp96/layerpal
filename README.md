@@ -54,19 +54,31 @@ Until LayerPal has its own docs, the [Bambuddy wiki](https://wiki.bambuddy.cool)
 
 ## Get started
 
-LayerPal doesn't publish Docker images or installers yet, so you build it from this repository. You need Docker, or Python 3.11+ and Node.js 22+.
+LayerPal ships a Docker image and a signed Windows installer with every [release](https://github.com/pcamp96/layerpal/releases). Pick a channel:
+
+| Channel | What it is | Docker tag |
+|---|---|---|
+| Stable | Tested releases | `latest` |
+| Beta | Releases being tested, and every stable one | `beta` |
+| Daily | Built each night from `main` when it has changed | `daily` |
+
+Each release also has its own version tag, such as `1.3.3b1`.
 
 **Docker**
 
 ```bash
-git clone https://github.com/pcamp96/layerpal.git
-cd layerpal
-docker compose up -d --build
+docker run -d --name layerpal --network host   -v layerpal_data:/app/data -v layerpal_logs:/app/logs   ghcr.io/pcamp96/layerpal:latest
 ```
 
-Then open **http://localhost:8000** and add your printers.
+Or take [`docker-compose.yml`](docker-compose.yml), replace its `build:` section with `image: ghcr.io/pcamp96/layerpal:latest`, and run `docker compose up -d`. Then open **http://localhost:8000** and add your printers.
+
+**Windows**
+
+Download `layerpal-windows-x64-setup.exe` from the [latest release](https://github.com/pcamp96/layerpal/releases/latest). It installs LayerPal as a Windows service on port 8000 and is signed by Campanale LLC.
 
 **From source**
+
+You need Python 3.11+ and Node.js 22+.
 
 ```bash
 git clone https://github.com/pcamp96/layerpal.git
@@ -79,7 +91,11 @@ uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --loop asyncio
 
 **Moving from Bambuddy**
 
-LayerPal reads a Bambuddy database as is. Your existing printers are kept as Bambu printers. Back up your data folder first, then point LayerPal at it.
+LayerPal reads Bambuddy's data as is: logins, printers, archive, spools and settings all come across, and your printers stay Bambu printers. Stop Bambuddy first, since both use port 8000.
+
+- **Windows installer:** Setup finds your Bambuddy data and offers to copy or move it into LayerPal. It turns off the Bambuddy service and leaves Bambuddy installed, so you can go back.
+- **Docker:** stop the Bambuddy container and mount its data volume or folder at `/app/data` in LayerPal. To keep Bambuddy's copy untouched, copy the folder and mount the copy.
+- **Anywhere:** in Bambuddy, make a backup in Settings > Backup. In LayerPal, restore it from the same page.
 
 **Printer setup**
 
