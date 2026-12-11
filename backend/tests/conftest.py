@@ -317,6 +317,21 @@ def reset_auth_enabled_cache():
 
 
 @pytest.fixture(autouse=True)
+def forget_sent_terminal_notifications():
+    """Empty main's finish-notification dedupe between tests.
+
+    It remembers (archive_id, run_id) for the life of the process, and every
+    test's fresh database hands out archive 1 / run 1 again, so without this a
+    later test's print end is skipped as a duplicate of an earlier test's."""
+    import sys
+
+    main = sys.modules.get("backend.app.main")
+    if main is not None:
+        main._terminal_notification_archive_ids.clear()
+    yield
+
+
+@pytest.fixture(autouse=True)
 def disconnect_printers_registered_during_a_test():
     """Give every test an empty ``printer_manager`` singleton.
 

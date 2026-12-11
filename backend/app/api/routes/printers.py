@@ -1957,7 +1957,7 @@ async def get_printer_file_thumbnail(
     printer_id: int,
     path: str = Query(..., description="Full path to the printer-stored file"),
     _=RequirePermissionIfAuthEnabled(Permission.PRINTERS_FILES),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Get a lightweight thumbnail for a printer-stored file when the printer exposes one."""
     result = await db.execute(select(Printer).where(Printer.id == printer_id))
@@ -4228,7 +4228,7 @@ async def set_temperature(
     heater: str = Query(..., description="Heater to control: nozzle, bed, or chamber"),
     target: int = Query(..., description="Target temperature in °C. Use 0 to turn the heater off."),
     _=RequirePermissionIfAuthEnabled(Permission.PRINTERS_CONTROL),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Set a heater target temperature on printers with a supported local API."""
     heater = heater.lower()

@@ -1517,7 +1517,7 @@ class TestApplyTrayExistBitsHelper:
         )
 
         ams = mqtt_client.state.raw_data["ams"][0]
-        assert ams["id"] == "16"
+        assert ams["id"] == 6  # upstream stores the A2L AMS Lite (physical 16) as unit 6
         assert [tray.get("tray_type", "") for tray in ams["tray"]] == ["PLA", "PLA", "PLA", ""]
         assert [tray.get("tray_color", "") for tray in ams["tray"][:3]] == ["000000FF", "FF6A13FF", "FFFFFFFF"]
         assert ams["tray"][3]["state"] == 9

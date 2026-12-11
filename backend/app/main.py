@@ -468,7 +468,11 @@ _stage22_finish_frames: dict[int, bytes] = {}
 # during this process lifetime. Duplicate MQTT/reconcile callbacks can race at
 # end-of-print; this prevents a single print from notifying as both stopped and
 # completed while keeping the archive row as the source of truth.
-_terminal_notification_archive_ids: set[int] = set()
+# (archive_id, run_id) pairs whose finish notification already went out, so a
+# second terminal event for the same run doesn't notify twice. Keyed by run as
+# well as archive: reprinting an archive is a new run and must notify again.
+_terminal_notification_archive_ids: set[tuple[int, int | None]] = set()
+_TERMINAL_NOTIFICATION_MEMORY = 2048
 _terminal_notification_lock = asyncio.Lock()
 
 # #1790: per-printer producer-done event. Set by `on_finish_photo_moment` in its
@@ -10954,14 +10958,17 @@ async def _close_out_print(printer_id: int, data: dict):
 
                 if archive_id and effective_print_status in ("completed", "failed", "aborted", "cancelled"):
                     async with _terminal_notification_lock:
-                        if archive_id in _terminal_notification_archive_ids:
+                        notification_key = (archive_id, completed_run_id)
+                        if notification_key in _terminal_notification_archive_ids:
                             logger.info(
                                 "[NOTIFY-BG] Skipping duplicate terminal notification for archive %s (status=%s)",
                                 archive_id,
                                 effective_print_status,
                             )
                             return
-                        _terminal_notification_archive_ids.add(archive_id)
+                        if len(_terminal_notification_archive_ids) >= _TERMINAL_NOTIFICATION_MEMORY:
+                            _terminal_notification_archive_ids.clear()
+                        _terminal_notification_archive_ids.add(notification_key)
 
                 if not await _kill_switch_notification_already_sent(kill_switch_notification_task):
                     await notification_service.on_print_complete(

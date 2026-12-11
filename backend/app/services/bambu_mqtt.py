@@ -934,7 +934,13 @@ class DryingCycleEnd:
 
 
 def ams_payload_has_loaded_tray_content(ams_data: object) -> bool:
-    """Return True when an AMS payload carries fresh loaded-slot metadata."""
+    """Return True when an AMS payload carries fresh loaded-slot metadata.
+
+    Only regular AMS / AMS Lite units (id < 128) count: A2L firmware can send an
+    all-zero ``tray_exist_bits`` while those slots are loaded. AMS-HT units
+    (id >= 128) keep upstream's behaviour, where the bitmask alone signals a
+    removal even though the tray payload still echoes the old spool.
+    """
     if not isinstance(ams_data, dict):
         return False
     ams_list = ams_data.get("ams")
@@ -943,6 +949,11 @@ def ams_payload_has_loaded_tray_content(ams_data: object) -> bool:
     for ams_unit in ams_list:
         if not isinstance(ams_unit, dict):
             continue
+        try:
+            if int(ams_unit.get("id", 0)) >= 128:
+                continue
+        except (TypeError, ValueError):
+            pass
         for tray in ams_unit.get("tray", []):
             if not isinstance(tray, dict):
                 continue
