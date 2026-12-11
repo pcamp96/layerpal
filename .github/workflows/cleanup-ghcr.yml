@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [bambuddy]
+        package: [layerpal]
     steps:
       - name: Cleanup ${{ matrix.package }}
         env:
@@ -41,6 +41,11 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
+
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::notice::GHCR_CLEANUP_TOKEN is not set; skipping cleanup."
+            exit 0
+          fi
 
           # 1. Fetch all versions for the package.
           gh api "users/${OWNER}/packages/container/${PACKAGE}/versions?per_page=100" \

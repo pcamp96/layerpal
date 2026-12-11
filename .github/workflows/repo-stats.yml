@@ -11,6 +11,9 @@ permissions:
 jobs:
   repo-stats:
     name: repo-stats
+    # Upstream's own traffic report for maziggy/bambuddy; it needs their
+    # GHRS_GITHUB_API_TOKEN and fails every night on a fork.
+    if: github.repository == 'maziggy/bambuddy'
     runs-on: ubuntu-latest
     steps:
       - name: run-ghrs
