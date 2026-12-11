@@ -126,7 +126,7 @@ class TestInstallScript:
 class TestWindowsService:
     def test_nssm_registration_bounds_the_shutdown(self):
         bat = _read("installers/windows/service/install-service.bat")
-        install_line = next(line for line in _uvicorn_lines(bat) if "\" install " in line)
+        install_line = next(line for line in _uvicorn_lines(bat) if '" install ' in line)
         assert FLAG in install_line, install_line
 
     def test_nssm_waits_long_enough_for_the_ctrl_c_stop(self):
