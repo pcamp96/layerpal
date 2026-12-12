@@ -14,6 +14,11 @@ describe('brand post-processor', () => {
     expect(brand('Set BAMBUDDY_LOCAL_LOGIN=true')).toBe('Set BAMBUDDY_LOCAL_LOGIN=true');
   });
 
+  it('keeps names that really are Bambuddy', () => {
+    expect(brand('For apps like Bambuddy Orders.')).toBe('For apps like Bambuddy Orders.');
+    expect(brand('From the Bambuddy maintainers')).toBe('From the Bambuddy maintainers');
+  });
+
   it('is applied by the app i18n instance', async () => {
     await i18n.changeLanguage('en');
     expect(i18n.t('login.title')).toBe('LayerPal Login');

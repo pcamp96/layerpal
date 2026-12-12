@@ -75,7 +75,7 @@ export async function waitForLabelJob(jobId: string, t: TFunction): Promise<Labe
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
         throw new LabelJobError(
-          t('inventory.labels.direct.jobUnknown', 'Bambuddy no longer knows this print job. Check whether the labels printed before trying again.'),
+          t('inventory.labels.direct.jobUnknown', 'LayerPal no longer knows this print job. Check whether the labels printed before trying again.'),
           printed,
         );
       }
@@ -110,7 +110,7 @@ async function postJob(source: PrintSource, body: PrintBody, t: TFunction) {
       throw new Error(
         t(
           'inventory.labels.direct.gatewayTimeout',
-          'The request timed out on the way to Bambuddy; check whether the label printed before trying again.',
+          'The request timed out on the way to LayerPal; check whether the label printed before trying again.',
         ),
       );
     }

@@ -768,7 +768,7 @@ describe('PNG output (#2981)', () => {
         printRequest({ spool_ids: [1], template: 'box_40x30', format: 'png', dpi: 203 }),
       );
     });
-    await waitFor(() => expect(downloads).toEqual(['bambuddy-labels-box_40x30.png']));
+    await waitFor(() => expect(downloads).toEqual(['layerpal-labels-box_40x30.png']));
     expect(window.open).not.toHaveBeenCalled();
   });
 
@@ -788,7 +788,7 @@ describe('PNG output (#2981)', () => {
     fireEvent.click(screen.getByTestId('label-format-png'));
     clickPrint();
 
-    await waitFor(() => expect(downloads).toEqual(['bambuddy-labels-box_40x30.zip']));
+    await waitFor(() => expect(downloads).toEqual(['layerpal-labels-box_40x30.zip']));
   });
 
   it('only offers a resolution for PNG', () => {

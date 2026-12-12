@@ -174,7 +174,7 @@ describe('printing with toasts (#3612)', () => {
   it('explains a bare 504 from a reverse proxy', async () => {
     vi.mocked(api.printLabelsToPrinter).mockRejectedValue(new ApiError('HTTP 504', 504));
     await expect(printLabelsWithToasts('inventory', BODY, { t, showToast: vi.fn() })).rejects.toThrow(
-      'The request timed out on the way to Bambuddy; check whether the label printed before trying again.',
+      'The request timed out on the way to LayerPal; check whether the label printed before trying again.',
     );
   });
 

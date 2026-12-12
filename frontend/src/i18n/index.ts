@@ -56,7 +56,10 @@ export const localeBackend: BackendModule = {
  *  service names, env vars and paths (bambuddy.cool, http://bambuddy:8000,
  *  BAMBUDDY_LOCAL_LOGIN) and stay as they are. */
 export const APP_NAME = 'LayerPal';
-const UPSTREAM_NAME = /\bBam[bB]uddy\b/g;
+// Upstream strings still say Bambuddy; show LayerPal. "Bambuddy Orders" (a
+// separate app) and "the Bambuddy maintainers" (the announcement feed's
+// authors) really are Bambuddy, so they keep the name.
+const UPSTREAM_NAME = /\bBam[bB]uddy\b(?! Orders\b| maintainers\b)/g;
 
 export const brandPostProcessor: PostProcessorModule = {
   type: 'postProcessor',

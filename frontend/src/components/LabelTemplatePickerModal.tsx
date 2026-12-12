@@ -307,7 +307,7 @@ function openBlobInNewTab(blob: Blob): void {
   if (!win) {
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'bambuddy-labels.pdf';
+    a.download = 'layerpal-labels.pdf';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -320,7 +320,7 @@ function downloadBlob(blob: Blob, template: SpoolLabelRequestTemplate): void {
   const url = window.URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `bambuddy-labels-${template}.${blob.type === 'application/zip' ? 'zip' : 'png'}`;
+  a.download = `layerpal-labels-${template}.${blob.type === 'application/zip' ? 'zip' : 'png'}`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

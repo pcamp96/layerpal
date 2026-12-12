@@ -45,7 +45,7 @@ export function SlicerCaCertCard() {
 
   const handleDownloadCert = () => {
     if (!caCert) return;
-    downloadTextFile(caCert.pem, 'bambuddy-virtual-printer-ca.crt', 'application/x-pem-file');
+    downloadTextFile(caCert.pem, 'layerpal-virtual-printer-ca.crt', 'application/x-pem-file');
   };
 
   const [installerPending, setInstallerPending] = useState<'windows' | 'unix' | null>(null);

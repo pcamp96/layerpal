@@ -8,7 +8,7 @@ export function AuthRetrying() {
   return (
     <div role="status" className="flex min-h-screen flex-col items-center justify-center gap-3 bg-bambu-dark text-bambu-gray">
       <Loader2 className="w-8 h-8 animate-spin text-bambu-green" />
-      <span>{t('login.retrying', "Can't reach Bambuddy. Retrying…")}</span>
+      <span>{t('login.retrying', "Can't reach LayerPal. Retrying…")}</span>
     </div>
   );
 }
