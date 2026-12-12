@@ -531,7 +531,7 @@ async def render_local_inventory_labels(
 ) -> Response:
     """Render labels for spools in the local inventory."""
     data_list = await _local_label_data(body.spool_ids, request, db)
-    return await _render_response(body, data_list, f"bambuddy-labels-{body.template}")
+    return await _render_response(body, data_list, f"layerpal-labels-{body.template}")
 
 
 @router.post("/inventory/labels/preview")
@@ -555,7 +555,7 @@ async def render_spoolman_labels(
 ) -> Response:
     """Render labels for spools tracked in Spoolman."""
     data_list = await _spoolman_label_data(body.spool_ids, request, db)
-    return await _render_response(body, data_list, f"bambuddy-labels-spoolman-{body.template}")
+    return await _render_response(body, data_list, f"layerpal-labels-spoolman-{body.template}")
 
 
 @router.post("/spoolman/labels/preview")

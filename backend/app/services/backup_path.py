@@ -50,9 +50,9 @@ def systemd_unit_name() -> str | None:
     try:
         cgroup = Path("/proc/self/cgroup").read_text()
     except OSError:
-        return "bambuddy.service"
+        return "layerpal.service"
     match = _SERVICE_CGROUP.search(cgroup)
-    return match.group(1) if match else "bambuddy.service"
+    return match.group(1) if match else "layerpal.service"
 
 
 def _systemd_remedy(unit: str, path: Path) -> str:
@@ -69,7 +69,7 @@ def _systemd_remedy(unit: str, path: Path) -> str:
 
 
 def _docker_remedy(path: Path) -> str:
-    return f"services:\n  bambuddy:\n    volumes:\n      - {path}:{path}"
+    return f"services:\n  layerpal:\n    volumes:\n      - {path}:{path}"
 
 
 def classify_backup_dir_error(exc: OSError, backup_dir: Path) -> dict:

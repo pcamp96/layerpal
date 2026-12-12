@@ -493,7 +493,7 @@ async def test_a_zip_being_written_is_out_of_reach_until_it_is_complete(async_cl
         assert await asyncio.to_thread(written.wait, 10)
         [part] = backup_env.out.iterdir()
         final_name = part.name.removeprefix(".").removesuffix(".part")
-        assert final_name.startswith("bambuddy-backup-")
+        assert final_name.startswith("layerpal-backup-")
         assert final_name.endswith(".zip")
 
         assert service.list_backups(path) == []
@@ -669,7 +669,7 @@ async def test_a_local_backup_waits_for_a_running_download(async_client, backup_
     assert result["success"] is True
     assert gate.calls == 2
     assert gate.most_at_once == 1
-    assert len(list(backup_env.out.glob("bambuddy-backup-*.zip"))) == 1
+    assert len(list(backup_env.out.glob("layerpal-backup-*.zip"))) == 1
 
 
 @pytest.mark.asyncio

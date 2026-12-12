@@ -1368,7 +1368,7 @@ async def _build_backup_zip(output_path: Path | None) -> tuple[Path, str, list[s
     from backend.app.core.db_dialect import is_sqlite
 
     base_dir = app_settings.base_dir
-    filename = f"bambuddy-backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}.zip"
+    filename = f"layerpal-backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}.zip"
 
     # The step now running in a worker thread: the executor's own future, done
     # when the thread is. Not a Task, which asyncio.run cancels with all the

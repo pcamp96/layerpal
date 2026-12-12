@@ -13,7 +13,7 @@ from pathlib import Path
 
 _TEMPLATES = Path(__file__).resolve().parents[2] / "data" / "slicer_cert"
 
-# platform -> template file, which is also the download's file name.
+# platform -> template file. The download is named layerpal-<rest of its name>.
 _PLATFORMS = {
     "windows": "bambuddy-slicer-cert.cmd",
     "unix": "bambuddy-slicer-cert.sh",
@@ -39,4 +39,4 @@ def build_slicer_cert_installer(platform: str, pem: str, fingerprint: str) -> Sl
     if filename.endswith(".cmd"):
         # cmd.exe misreads a batch file with bare LF line ends.
         content = content.replace("\r\n", "\n").replace("\n", "\r\n")
-    return SlicerCertInstaller(filename=filename, content=content)
+    return SlicerCertInstaller(filename=filename.replace("bambuddy-", "layerpal-", 1), content=content)

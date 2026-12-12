@@ -163,7 +163,7 @@ def _success_code(value: Any) -> bool:
 
 def _remote_filename(filename: Any) -> str:
     name = Path(str(filename or "")).name.strip()
-    return name or "bambuddy-print.gcode.3mf"
+    return name or "layerpal-print.gcode.3mf"
 
 
 def _path_is_flashforge_root(path: str | None) -> bool:

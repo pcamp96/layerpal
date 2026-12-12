@@ -333,9 +333,9 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
     "print_confirm_request": {
         "printer": "Bambu X1C",
         "filename": "Benchy",
-        "confirm_url": "http://bambuddy.local:8000/archives?confirm=42",
-        "good_url": "http://bambuddy.local:8000/api/v1/archives/confirm/sample-token/good",
-        "reject_url": "http://bambuddy.local:8000/api/v1/archives/confirm/sample-token/reject",
+        "confirm_url": "http://layerpal.local:8000/archives?confirm=42",
+        "good_url": "http://layerpal.local:8000/api/v1/archives/confirm/sample-token/good",
+        "reject_url": "http://layerpal.local:8000/api/v1/archives/confirm/sample-token/reject",
         "archive_id": "42",
         "finish_photo_url": "/api/v1/archives/42/photos/finish_20240115_143500_abc12345.jpg",
         "timestamp": "2024-01-15 14:35",
@@ -538,7 +538,7 @@ SAMPLE_DATA: dict[str, dict[str, str]] = {
     # User management notifications
     "user_created": {
         "username": "john_doe",
-        "login_url": "https://bambuddy.example.com/login",
+        "login_url": "https://layerpal.example.com/login",
         "app_name": "LayerPal",
         "timestamp": "2024-01-15 14:30",
     },

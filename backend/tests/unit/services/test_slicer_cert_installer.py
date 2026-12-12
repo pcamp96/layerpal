@@ -70,7 +70,7 @@ class TestBuild:
     def test_windows_script_has_the_ca_and_crlf_line_ends(self, certs):
         installer = build_slicer_cert_installer("windows", certs["ours"], FINGERPRINT)
 
-        assert installer.filename == "bambuddy-slicer-cert.cmd"
+        assert installer.filename == "layerpal-slicer-cert.cmd"
         assert _body(certs["ours"])[:60] in installer.content
         assert FINGERPRINT in installer.content
         assert "__BAMBUDDY_" not in installer.content
@@ -79,7 +79,7 @@ class TestBuild:
     def test_unix_script_has_the_ca_and_lf_line_ends(self, certs):
         installer = build_slicer_cert_installer("unix", certs["ours"], FINGERPRINT)
 
-        assert installer.filename == "bambuddy-slicer-cert.sh"
+        assert installer.filename == "layerpal-slicer-cert.sh"
         assert _body(certs["ours"])[:60] in installer.content
         assert "__BAMBUDDY_" not in installer.content
         assert "\r" not in installer.content

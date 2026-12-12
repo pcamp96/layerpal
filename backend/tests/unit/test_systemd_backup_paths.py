@@ -40,7 +40,7 @@ def _read(rel: str) -> str:
 
 class TestUnitTemplate:
     def test_readwritepaths_still_grants_the_three_app_dirs(self):
-        unit = _read("deploy/bambuddy.service")
+        unit = _read("deploy/layerpal.service")
         line = next(line for line in unit.splitlines() if line.startswith("ReadWritePaths="))
         assert "DATA_DIR" in line and "LOG_DIR" in line and "INSTALL_PATH" in line
 
@@ -48,7 +48,7 @@ class TestUnitTemplate:
         """Whoever reads this unit next has to be able to work out why their NAS
         is read-only for the service but not for their shell.
         """
-        unit = _read("deploy/bambuddy.service")
+        unit = _read("deploy/layerpal.service")
         assert "systemctl edit" in unit, "the unit should show how to add a writable path via a drop-in"
 
 

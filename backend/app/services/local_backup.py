@@ -30,6 +30,15 @@ SCHEDULE_INTERVALS = {
 }
 
 
+# LayerPal names its backups layerpal-backup-*; ones written before the rename
+# keep their bambuddy-backup-* name and still list, restore, delete and prune.
+BACKUP_PREFIXES = ("layerpal-backup-", "bambuddy-backup-")
+
+
+def _backup_zips(backup_dir: Path) -> list[Path]:
+    return [f for prefix in BACKUP_PREFIXES for f in backup_dir.glob(f"{prefix}*.zip")]
+
+
 def _default_backup_dir() -> Path:
     return app_settings.base_dir / "backups"
 
@@ -108,7 +117,7 @@ class LocalBackupService:
     def _newest_backup_at(self, path_setting: str) -> datetime | None:
         """When the newest backup in the backup folder was written, if any."""
         try:
-            times = [f.stat().st_mtime for f in self._resolve_backup_dir(path_setting).glob("bambuddy-backup-*.zip")]
+            times = [f.stat().st_mtime for f in _backup_zips(self._resolve_backup_dir(path_setting))]
         except OSError:
             return None
         return datetime.fromtimestamp(max(times), tz=timezone.utc) if times else None
@@ -306,11 +315,14 @@ class LocalBackupService:
         .part still here belongs to no running backup.
         """
         backups = sorted(
-            backup_dir.glob("bambuddy-backup-*.zip"),
+            _backup_zips(backup_dir),
             key=lambda p: p.stat().st_mtime,
             reverse=True,
         )
-        for old_backup in [*backups[retention:], *backup_dir.glob(".bambuddy-backup-*.zip.part")]:
+        for old_backup in [
+            *backups[retention:],
+            *(f for prefix in BACKUP_PREFIXES for f in backup_dir.glob(f".{prefix}*.zip.part")),
+        ]:
             try:
                 old_backup.unlink()
                 logger.info("Pruned old backup: %s", old_backup.name)
@@ -332,7 +344,7 @@ class LocalBackupService:
         """Resolve a backup filename to a full path, with safety checks."""
         if "/" in filename or "\\" in filename or ".." in filename:
             return None
-        if not filename.startswith("bambuddy-backup-") or not filename.endswith(".zip"):
+        if not filename.startswith(BACKUP_PREFIXES) or not filename.endswith(".zip"):
             return None
         backup_dir = self._resolve_backup_dir(path_setting)
         target = (
@@ -349,7 +361,7 @@ class LocalBackupService:
             return []
 
         backups = []
-        for f in sorted(backup_dir.glob("bambuddy-backup-*.zip"), key=lambda p: p.stat().st_mtime, reverse=True):
+        for f in sorted(_backup_zips(backup_dir), key=lambda p: p.stat().st_mtime, reverse=True):
             stat = f.stat()
             backups.append(
                 {
@@ -373,7 +385,7 @@ class LocalBackupService:
 
         if not target.exists():
             return {"success": False, "message": "Backup not found"}
-        if not target.name.startswith("bambuddy-backup-") or not target.name.endswith(".zip"):
+        if not target.name.startswith(BACKUP_PREFIXES) or not target.name.endswith(".zip"):
             return {"success": False, "message": "Invalid backup file"}
 
         try:

@@ -44,8 +44,8 @@ class SlicerPipelineBase(BaseModel):
         default=None,
         description=(
             "Dual-nozzle printers: the nozzle each filament prints from, one entry "
-            "per ``filament_presets`` entry: 1 (left), 2 (right) or 0 (Bambuddy "
-            "picks). ``None`` lets Bambuddy pick for every filament (#3814)."
+            "per ``filament_presets`` entry: 1 (left), 2 (right) or 0 (LayerPal "
+            "picks). ``None`` lets LayerPal pick for every filament (#3814)."
         ),
     )
 

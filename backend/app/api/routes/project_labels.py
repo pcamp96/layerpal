@@ -223,7 +223,7 @@ async def render_project_labels(
     )
     names = [f"project-{d.project_id}-{n}.png" for n, d in enumerate(data_list, start=1)]
     return await label_file_response(
-        pdf, template, f"bambuddy-project-labels-{body.template}", body.format, body.dpi, names
+        pdf, template, f"layerpal-project-labels-{body.template}", body.format, body.dpi, names
     )
 
 

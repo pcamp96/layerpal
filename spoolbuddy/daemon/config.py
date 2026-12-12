@@ -47,7 +47,7 @@ class Config:
         if not cfg.backend_url:
             raise RuntimeError("SPOOLBUDDY_BACKEND_URL is required (e.g. http://192.168.1.100:5000)")
         if not cfg.api_key:
-            raise RuntimeError("SPOOLBUDDY_API_KEY is required (create one in Bambuddy Settings → API Keys)")
+            raise RuntimeError("SPOOLBUDDY_API_KEY is required (create one in LayerPal Settings → API Keys)")
 
         # Default device_id from MAC address
         if not cfg.device_id:

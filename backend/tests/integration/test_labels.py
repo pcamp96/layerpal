@@ -420,7 +420,7 @@ class TestLabelFieldsAndFormats:
         )
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "image/png"
-        assert "bambuddy-labels-box_40x30.png" in resp.headers["content-disposition"]
+        assert "layerpal-labels-box_40x30.png" in resp.headers["content-disposition"]
         assert resp.content.startswith(b"\x89PNG")
 
     @pytest.mark.asyncio
@@ -626,7 +626,7 @@ class TestCustomSheet:
         pdf = await async_client.post("/api/v1/inventory/labels", json=body)
         assert pdf.status_code == 200, pdf.text
         assert pdf.content.startswith(b"%PDF")
-        assert "bambuddy-labels-custom.pdf" in pdf.headers["content-disposition"]
+        assert "layerpal-labels-custom.pdf" in pdf.headers["content-disposition"]
 
         # 24 per page; starting at 24 puts the second label on page two.
         pngs = await async_client.post(

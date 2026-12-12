@@ -86,12 +86,12 @@ class TestDockerImage:
 
 
 class TestSystemdUnits:
-    @pytest.mark.parametrize("unit", ["deploy/bambuddy.service"])
+    @pytest.mark.parametrize("unit", ["deploy/layerpal.service"])
     def test_execstart_bounds_the_graceful_shutdown(self, unit):
         exec_start = next(line for line in _read(unit).splitlines() if line.startswith("ExecStart="))
         assert FLAG in exec_start, exec_start
 
-    @pytest.mark.parametrize("unit", ["deploy/bambuddy.service"])
+    @pytest.mark.parametrize("unit", ["deploy/layerpal.service"])
     def test_stop_timeout_leaves_room_for_the_teardown(self, unit):
         """systemd's timer is the backstop, not the mechanism — but it still has
         to outlast uvicorn's own 5s wait plus the app's ~1-2s of teardown.

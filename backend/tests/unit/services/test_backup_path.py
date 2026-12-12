@@ -36,7 +36,7 @@ class TestSystemdUnitName:
             ("0::/system.slice/bambuddy.service\n", "bambuddy.service"),
             ("0::/system.slice/system-bambuddy.slice/bambuddy@1.service\n", "bambuddy@1.service"),
             # No .service in the path (a user scope, say) — still name something usable.
-            ("0::/user.slice/user-1000.slice/session-3.scope\n", "bambuddy.service"),
+            ("0::/user.slice/user-1000.slice/session-3.scope\n", "layerpal.service"),
         ],
     )
     def test_reads_the_unit_name_from_the_cgroup(self, monkeypatch, cgroup, expected):
@@ -45,14 +45,14 @@ class TestSystemdUnitName:
 
         assert systemd_unit_name() == expected
 
-    def test_falls_back_to_bambuddy_when_the_cgroup_is_unreadable(self, monkeypatch):
+    def test_falls_back_to_layerpal_when_the_cgroup_is_unreadable(self, monkeypatch):
         monkeypatch.setenv("INVOCATION_ID", "deadbeef")
 
         def boom(_path):
             raise OSError("no /proc here")
 
         monkeypatch.setattr(Path, "read_text", boom)
-        assert systemd_unit_name() == "bambuddy.service"
+        assert systemd_unit_name() == "layerpal.service"
 
 
 class TestClassifyReadOnly:
