@@ -94,5 +94,10 @@ def make_3mf(name: str, *, plates: int = 1, extra: dict[str, bytes] | None = Non
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for path, data in entries.items():
-            archive.writestr(path, data)
+            # A fixed timestamp: writestr(path) stamps the current time, so two
+            # builds a 2-second tick apart differed and tests comparing the
+            # bytes a slice sent failed now and then.
+            info = zipfile.ZipInfo(path, date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, data)
     return buffer.getvalue()
