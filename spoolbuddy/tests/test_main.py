@@ -30,6 +30,36 @@ def _make_api():
     return api
 
 
+async def _run_heartbeats(config, api, shared, replies=2):
+    """Run heartbeat_loop until it has handled the first ``replies`` heartbeat replies.
+
+    The loop handles a reply before it sends the next heartbeat, so the
+    (replies + 1)th call means the ones before it are done. A fixed sleep
+    instead left a busy CI runner too little time for the loop's thread hops.
+    """
+    heartbeat = api.heartbeat
+    calls = 0
+
+    async def counted(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return await heartbeat(*args, **kwargs)
+
+    api.heartbeat = counted
+    task = asyncio.create_task(heartbeat_loop(config, api, time.monotonic(), shared))
+    try:
+        deadline = time.monotonic() + 10
+        while calls <= replies and time.monotonic() < deadline and not task.done():
+            await asyncio.sleep(0.01)
+        assert calls > replies, f"heartbeat_loop sent {calls} heartbeats in 10 s"
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
 class TestHeartbeatLoopCommands:
     """Test command dispatch in heartbeat_loop."""
 
@@ -57,13 +87,7 @@ class TestHeartbeatLoopCommands:
         display.tick = MagicMock()
         shared = {"nfc": None, "scale": scale, "display": display}
 
-        task = asyncio.create_task(heartbeat_loop(config, api, time.monotonic(), shared))
-        await asyncio.sleep(0.1)
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        await _run_heartbeats(config, api, shared)
 
         scale.tare.assert_called_once()
         api.update_tare.assert_awaited_once_with("dev-1", 512)
@@ -89,13 +113,7 @@ class TestHeartbeatLoopCommands:
         display.tick = MagicMock()
         shared = {"nfc": None, "scale": None, "display": display}
 
-        task = asyncio.create_task(heartbeat_loop(config, api, time.monotonic(), shared))
-        await asyncio.sleep(0.1)
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        await _run_heartbeats(config, api, shared)
 
         # Should not crash; update_tare should NOT be called
         api.update_tare.assert_not_awaited()
@@ -128,13 +146,7 @@ class TestHeartbeatLoopCommands:
         display.set_blank_timeout = MagicMock()
         shared = {"nfc": None, "scale": None, "display": display}
 
-        task = asyncio.create_task(heartbeat_loop(config, api, time.monotonic(), shared))
-        await asyncio.sleep(0.1)
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        await _run_heartbeats(config, api, shared)
 
         assert "pending_write" in shared
         assert shared["pending_write"]["spool_id"] == 42
@@ -162,13 +174,7 @@ class TestHeartbeatLoopCommands:
         api.heartbeat = mock_heartbeat
         shared = {"nfc": None, "scale": None, "display": MagicMock()}
 
-        task = asyncio.create_task(heartbeat_loop(config, api, time.monotonic(), shared))
-        await asyncio.sleep(0.1)
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        await _run_heartbeats(config, api, shared)
 
         assert shared["pending_write"]["ndef_v2"] == bytes.fromhex("CAFE")
 
@@ -186,13 +192,7 @@ class TestHeartbeatLoopCommands:
 
         api.heartbeat = mock_heartbeat
         shared = {"nfc": None, "scale": None, "display": MagicMock()}
-        task = asyncio.create_task(heartbeat_loop(config, api, time.monotonic(), shared))
-        await asyncio.sleep(0.1)
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        await _run_heartbeats(config, api, shared)
         return shared
 
     @pytest.mark.asyncio
@@ -235,13 +235,7 @@ class TestHeartbeatLoopCommands:
         display.tick = MagicMock()
         shared = {"nfc": None, "scale": None, "display": display}
 
-        task = asyncio.create_task(heartbeat_loop(config, api, time.monotonic(), shared))
-        await asyncio.sleep(0.1)
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        await _run_heartbeats(config, api, shared)
 
         display.set_brightness.assert_called_with(75)
         display.set_blank_timeout.assert_called_with(300)
@@ -271,13 +265,7 @@ class TestHeartbeatLoopCommands:
         display.tick = MagicMock()
         shared = {"nfc": None, "scale": scale, "display": display}
 
-        task = asyncio.create_task(heartbeat_loop(config, api, time.monotonic(), shared))
-        await asyncio.sleep(0.1)
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        await _run_heartbeats(config, api, shared)
 
         assert config.tare_offset == 200
         assert config.calibration_factor == 1.05
