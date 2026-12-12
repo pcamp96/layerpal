@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 #
-# BamBuddy Native Installation Script
+# LayerPal Native Installation Script
 # Supports: Debian/Ubuntu, RHEL/Fedora/CentOS, Arch Linux, macOS
 #
 # Usage:
-#   Interactive:  curl -fsSL https://raw.githubusercontent.com/maziggy/bambuddy/main/install/install.sh -o install.sh && chmod +x install.sh && ./install.sh
-#   Unattended:   ./install.sh --path /opt/bambuddy --port 8000 --yes
+#   Interactive:  curl -fsSL https://raw.githubusercontent.com/pcamp96/layerpal/main/install/install.sh -o install.sh && chmod +x install.sh && ./install.sh
+#   Unattended:   ./install.sh --path /opt/layerpal --port 8000 --yes
 #
 # Options:
-#   --path PATH        Installation directory (default: /opt/bambuddy)
+#   --path PATH        Installation directory (default: /opt/layerpal)
 #   --port PORT        Port to listen on (default: 8000)
 #   --bind ADDRESS     Bind address: 0.0.0.0 (network) or 127.0.0.1 (local only)
 #   --tz TIMEZONE      Timezone (default: system timezone or UTC)
@@ -19,8 +19,17 @@
 #   --branch BRANCH    Git branch to install (default: main)
 #   --no-service       Skip systemd service setup (Linux only)
 #   --set-system-tz    Set system timezone to match (for unattended installs)
+#   --bambuddy MODE    What to do with an existing Bambuddy install's data:
+#                      copy (default), move or skip. Env: LAYERPAL_BAMBUDDY
+#   --bambuddy-data PATH  Bambuddy data directory to import (default: found
+#                      from the bambuddy service, else /opt/bambuddy/data)
 #   --yes, -y          Non-interactive mode, accept defaults
 #   --help, -h         Show this help message
+#
+# Moving from Bambuddy: LayerPal installs next to Bambuddy, not over it. If a
+# Bambuddy install is found, its service is stopped and disabled (both use port
+# 8000) and its data is copied into LayerPal's data directory, unless LayerPal
+# already has data there. Bambuddy itself is left installed so you can go back.
 #
 
 set -e
@@ -35,7 +44,7 @@ NC='\033[0m' # No Color
 BOLD='\033[1m'
 
 # Default values
-DEFAULT_INSTALL_PATH="/opt/bambuddy"
+DEFAULT_INSTALL_PATH="/opt/layerpal"
 DEFAULT_PORT="8000"
 DEFAULT_BIND_ADDRESS="0.0.0.0"
 DEFAULT_LOG_LEVEL="INFO"
@@ -57,24 +66,37 @@ OS_TYPE=""
 PKG_MANAGER=""
 PYTHON_CMD=""
 BRANCH=""
-SERVICE_USER="bambuddy"
+SERVICE_USER="layerpal"
+
+# Bambuddy migration (see detect_bambuddy). The modes mirror the Windows
+# installer's /BAMBUDDY=copy|move|skip switch.
+BAMBUDDY_IMPORT="${LAYERPAL_BAMBUDDY:-}"
+BAMBUDDY_DATA_DIR=""
+BAMBUDDY_SERVICE_FOUND="false"
+BAMBUDDY_PLIST="$HOME/Library/LaunchAgents/com.bambuddy.app.plist"
+STOP_BAMBUDDY="true"
 
 # -----------------------------------------------------------------------------
 # Helper Functions
 # -----------------------------------------------------------------------------
 
 print_banner() {
+    local line
     echo -e "${CYAN}"
     echo "╔════════════════════════════════════════════════════════╗"
     echo "║                                                        ║"
-    echo "║   ____                  _               _     _        ║"
-    echo "║  | __ )  __ _ _ __ ___ | |__  _   _  __| | __| |_   _  ║"
-    echo "║  |  _ \\ / _\` | '_ \` _ \\| '_ \\| | | |/ _\` |/ _\` | | | | ║"
-    echo "║  | |_) | (_| | | | | | | |_) | |_| | (_| | (_| | |_| | ║"
-    echo "║  |____/ \\__,_|_| |_| |_|_.__/ \\__,_|\\__,_|\\__,_|\\__, | ║"
-    echo "║                                                 |___/  ║"
-    echo "║                                                        ║"
-    echo "║            Native Installation Script                  ║"
+    while IFS= read -r line; do
+        printf '║  %-52s  ║\n' "$line"
+    done <<'BANNER'
+ _                                ____          _
+| |      __ _  _   _   ___  _ __ |  _ \   __ _ | |
+| |     / _` || | | | / _ \| '__|| |_) | / _` || |
+| |___ | (_| || |_| ||  __/| |   |  __/ | (_| || |
+|_____| \__,_| \__, | \___||_|   |_|     \__,_||_|
+               |___/
+
+             Native Installation Script
+BANNER
     echo "║                                                        ║"
     echo "╚════════════════════════════════════════════════════════╝"
     echo -e "${NC}"
@@ -145,12 +167,12 @@ prompt_yes_no() {
 }
 
 show_help() {
-    echo "BamBuddy Native Installation Script"
+    echo "LayerPal Native Installation Script"
     echo ""
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  --path PATH        Installation directory (default: /opt/bambuddy)"
+    echo "  --path PATH        Installation directory (default: /opt/layerpal)"
     echo "  --port PORT        Port to listen on (default: 8000)"
     echo "  --bind ADDRESS     Bind address: 0.0.0.0 (network) or 127.0.0.1 (local only)"
     echo "  --tz TIMEZONE      Timezone (default: system timezone or UTC)"
@@ -161,6 +183,9 @@ show_help() {
     echo "  --branch BRANCH    Git branch to install (default: main)"
     echo "  --no-service       Skip systemd service setup (Linux only)"
     echo "  --set-system-tz    Set system timezone to match (for unattended installs)"
+    echo "  --bambuddy MODE    Existing Bambuddy data: copy (default), move or skip"
+    echo "                     (or set LAYERPAL_BAMBUDDY=copy|move|skip)"
+    echo "  --bambuddy-data PATH  Bambuddy data directory to import"
     echo "  --yes, -y          Non-interactive mode, accept defaults"
     echo "  --help, -h         Show this help message"
     echo ""
@@ -169,7 +194,7 @@ show_help() {
     echo "    ./install.sh"
     echo ""
     echo "  Unattended installation with custom settings:"
-    echo "    ./install.sh --path /srv/bambuddy --port 3000 --tz America/New_York --yes"
+    echo "    ./install.sh --path /srv/layerpal --port 3000 --tz America/New_York --yes"
     echo ""
     echo "  Minimal unattended installation:"
     echo "    ./install.sh -y"
@@ -362,14 +387,14 @@ ensure_user_owned_dir() {
     sudo chown "$(id -un):$(id -gn)" "$dir"
 }
 
-download_bambuddy() {
-    log_info "Downloading BamBuddy..."
+download_layerpal() {
+    log_info "Downloading LayerPal..."
 
     # Validate branch exists on remote before proceeding
-    if ! git ls-remote --exit-code --heads https://github.com/maziggy/bambuddy.git "$BRANCH" &>/dev/null; then
-        log_error "Branch '$BRANCH' not found in the BamBuddy repository."
+    if ! git ls-remote --exit-code --heads https://github.com/pcamp96/layerpal.git "$BRANCH" &>/dev/null; then
+        log_error "Branch '$BRANCH' not found in the LayerPal repository."
         log_info "Available branches:"
-        git ls-remote --heads https://github.com/maziggy/bambuddy.git | sed 's|.*refs/heads/|  - |'
+        git ls-remote --heads https://github.com/pcamp96/layerpal.git | sed 's|.*refs/heads/|  - |'
         exit 1
     fi
 
@@ -387,7 +412,7 @@ download_bambuddy() {
             git checkout "$BRANCH" 2>/dev/null || git checkout -b "$BRANCH" "origin/$BRANCH"
             git reset --hard "origin/$BRANCH"
         else
-            git clone --branch "$BRANCH" https://github.com/maziggy/bambuddy.git "$INSTALL_PATH"
+            git clone --branch "$BRANCH" https://github.com/pcamp96/layerpal.git "$INSTALL_PATH"
         fi
     elif [[ -d "$INSTALL_PATH/.git" ]]; then
         log_info "Existing installation found, updating..."
@@ -403,13 +428,179 @@ download_bambuddy() {
         # Clone as root so we have write access regardless of the installing user,
         # then hand ownership to the service user. Previously we chown'd the empty
         # dir to the service user before the clone, which left the install-running
-        # user (not root, not bambuddy) unable to write .git into it.
+        # user (not root, not layerpal) unable to write .git into it.
         sudo mkdir -p "$INSTALL_PATH"
-        sudo git clone --branch "$BRANCH" https://github.com/maziggy/bambuddy.git "$INSTALL_PATH"
+        sudo git clone --branch "$BRANCH" https://github.com/pcamp96/layerpal.git "$INSTALL_PATH"
         sudo chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_PATH" 2>/dev/null || true
     fi
 
-    log_success "BamBuddy downloaded to $INSTALL_PATH (branch: $BRANCH)"
+    log_success "LayerPal downloaded to $INSTALL_PATH (branch: $BRANCH)"
+}
+
+# -----------------------------------------------------------------------------
+# Moving from Bambuddy
+# -----------------------------------------------------------------------------
+
+# Refuse to install over a checkout of another repository, Bambuddy's most of
+# all: pulling LayerPal into Bambuddy's directory would leave its service, user
+# and paths half renamed. LayerPal gets its own directory and copies the data.
+check_install_path() {
+    [[ -f "$INSTALL_PATH/.git/config" ]] || return 0
+    local origin
+    origin=$(sed -n '/^\[remote "origin"\]/,/^\[/s/^[[:space:]]*url[[:space:]]*=[[:space:]]*//p' "$INSTALL_PATH/.git/config" 2>/dev/null | head -n 1) || true
+    case "$origin" in
+        ""|*[Ll]ayer[Pp]al*) return 0 ;;
+    esac
+    log_error "$INSTALL_PATH is a checkout of $origin, not LayerPal."
+    log_info "Install LayerPal in its own directory (the default is $DEFAULT_INSTALL_PATH)."
+    log_info "If that directory is a Bambuddy install, this script copies its data into LayerPal."
+    exit 1
+}
+
+# True when the directory holds the app database. LayerPal keeps Bambuddy's
+# file name, bambuddy.db, so the same test finds either app's data.
+has_database() {
+    [[ -f "$1/bambuddy.db" ]] && return 0
+    [[ "$OS_TYPE" != "macos" ]] && sudo test -f "$1/bambuddy.db" 2>/dev/null
+}
+
+# Find a Bambuddy service and its data directory. DATA_DIR is read from the
+# service so a custom location is found, then Bambuddy's defaults are tried.
+detect_bambuddy() {
+    local -a candidates=()
+    local c=""
+
+    if [[ "$OS_TYPE" == "macos" ]]; then
+        if [[ -f "$BAMBUDDY_PLIST" ]]; then
+            BAMBUDDY_SERVICE_FOUND="true"
+            c=$(grep -A1 '<key>DATA_DIR</key>' "$BAMBUDDY_PLIST" 2>/dev/null | sed -n 's|.*<string>\(.*\)</string>.*|\1|p' | head -n 1) || true
+        fi
+        if [[ -n "$c" ]]; then candidates+=("$c"); fi
+        candidates+=("$HOME/bambuddy/data" "/opt/bambuddy/data")
+    else
+        if command -v systemctl &>/dev/null && systemctl cat bambuddy.service &>/dev/null; then
+            BAMBUDDY_SERVICE_FOUND="true"
+            c=$(systemctl show bambuddy.service --property=Environment --value 2>/dev/null | tr ' ' '\n' | sed -n 's/^DATA_DIR=//p' | head -n 1) || true
+        fi
+        if [[ -n "$c" ]]; then candidates+=("$c"); fi
+        candidates+=("/opt/bambuddy/data")
+    fi
+
+    # --bambuddy-data replaces the search.
+    if [[ -n "$BAMBUDDY_DATA_DIR" ]]; then
+        candidates=("$BAMBUDDY_DATA_DIR")
+        BAMBUDDY_DATA_DIR=""
+    fi
+
+    for c in "${candidates[@]}"; do
+        # The same directory as LayerPal's is an install in place, not a move.
+        if [[ "$c" == "$DATA_DIR" ]] || [[ "$c" -ef "$DATA_DIR" ]]; then
+            continue
+        fi
+        if has_database "$c"; then
+            BAMBUDDY_DATA_DIR="$c"
+            return 0
+        fi
+    done
+    return 0
+}
+
+choose_bambuddy_import() {
+    detect_bambuddy
+
+    if [[ -z "$BAMBUDDY_DATA_DIR" ]]; then
+        if [[ "$BAMBUDDY_IMPORT" == "copy" ]] || [[ "$BAMBUDDY_IMPORT" == "move" ]]; then
+            log_warn "No Bambuddy data found to $BAMBUDDY_IMPORT (looked for bambuddy.db). LayerPal starts empty."
+        fi
+        BAMBUDDY_IMPORT="skip"
+    elif has_database "$DATA_DIR"; then
+        echo ""
+        log_info "Found Bambuddy data in $BAMBUDDY_DATA_DIR"
+        log_warn "LayerPal already has a database in $DATA_DIR. It is kept, and Bambuddy's data is not copied over it."
+        BAMBUDDY_IMPORT="skip"
+    else
+        echo ""
+        log_info "Found Bambuddy data in $BAMBUDDY_DATA_DIR"
+        if [[ -z "$BAMBUDDY_IMPORT" ]] && [[ "$NON_INTERACTIVE" == "true" ]]; then
+            BAMBUDDY_IMPORT="copy"
+        elif [[ -z "$BAMBUDDY_IMPORT" ]]; then
+            local choice=""
+            echo "LayerPal can bring across your logins, printers, archive, spools and settings."
+            echo "  1) Copy it. Bambuddy keeps its own copy, so you can go back."
+            echo "  2) Move it. Needs no extra disk space, but leaves Bambuddy with no data."
+            echo "  3) Skip it. LayerPal starts empty."
+            prompt "Choice" "1" choice
+            case "$choice" in
+                2|move) BAMBUDDY_IMPORT="move" ;;
+                3|skip) BAMBUDDY_IMPORT="skip" ;;
+                *)      BAMBUDDY_IMPORT="copy" ;;
+            esac
+        fi
+    fi
+
+    # Both listen on port 8000, and a copy or move needs Bambuddy stopped so
+    # its database is not copied half written. Only a skip may keep it running.
+    if [[ "$BAMBUDDY_SERVICE_FOUND" == "true" ]] && [[ "$BAMBUDDY_IMPORT" == "skip" ]]; then
+        if ! prompt_yes_no "Stop and disable the Bambuddy service? Both use port 8000" "y"; then
+            STOP_BAMBUDDY="false"
+        fi
+    fi
+}
+
+stop_bambuddy() {
+    if [[ "$OS_TYPE" == "macos" ]]; then
+        log_info "Stopping Bambuddy and turning off its launch agent..."
+        launchctl unload -w "$BAMBUDDY_PLIST" 2>/dev/null || true
+        log_success "Bambuddy stopped. It is still installed; to go back: launchctl load -w $BAMBUDDY_PLIST"
+    else
+        log_info "Stopping and disabling the Bambuddy service..."
+        sudo systemctl stop bambuddy.service 2>/dev/null || true
+        sudo systemctl disable bambuddy.service 2>/dev/null || true
+        log_success "Bambuddy stopped. It is still installed; to go back: sudo systemctl enable --now bambuddy"
+    fi
+}
+
+import_bambuddy() {
+    if [[ "$BAMBUDDY_SERVICE_FOUND" == "true" ]] && [[ "$STOP_BAMBUDDY" == "true" ]]; then
+        stop_bambuddy
+    fi
+
+    case "$BAMBUDDY_IMPORT" in
+        copy|move) ;;
+        *) return 0 ;;
+    esac
+    [[ -n "$BAMBUDDY_DATA_DIR" ]] || return 0
+
+    # Checked again: never write over LayerPal data.
+    if has_database "$DATA_DIR"; then
+        log_warn "LayerPal already has a database in $DATA_DIR; not importing Bambuddy's data."
+        return 0
+    fi
+
+    local sudo_cmd=""
+    [[ "$OS_TYPE" == "macos" ]] || sudo_cmd="sudo"
+
+    if [[ "$BAMBUDDY_IMPORT" == "move" ]]; then
+        log_info "Moving Bambuddy data from $BAMBUDDY_DATA_DIR to $DATA_DIR..."
+        # shellcheck disable=SC2016  # $1 and $2 belong to the inner shell
+        if ! $sudo_cmd sh -c 'for f in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$f" ] || continue; mv "$f" "$2"/ || exit 1; done' sh "$BAMBUDDY_DATA_DIR" "$DATA_DIR"; then
+            log_error "The move stopped part way. Files already moved are in $DATA_DIR; the rest are still in $BAMBUDDY_DATA_DIR."
+            exit 1
+        fi
+    else
+        log_info "Copying Bambuddy data from $BAMBUDDY_DATA_DIR to $DATA_DIR..."
+        if ! $sudo_cmd cp -a "$BAMBUDDY_DATA_DIR/." "$DATA_DIR/"; then
+            # A half-copied database would pass for real LayerPal data next time.
+            $sudo_cmd rm -f "$DATA_DIR/bambuddy.db" "$DATA_DIR/bambuddy.db-wal" "$DATA_DIR/bambuddy.db-shm"
+            log_error "Copying failed (is the disk full?). Bambuddy's data is untouched."
+            exit 1
+        fi
+    fi
+
+    if [[ "$OS_TYPE" != "macos" ]]; then
+        sudo chown -R "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR"
+    fi
+    log_success "Bambuddy data imported into $DATA_DIR"
 }
 
 setup_virtualenv() {
@@ -504,7 +695,7 @@ sign_python_for_tcc() {
             signed_any=1
         else
             log_warn "Could not sign $target"
-            log_info "Bambuddy may be unable to reach the printer. Run this by hand:"
+            log_info "LayerPal may be unable to reach the printer. Run this by hand:"
             log_info "  codesign --force --sign - \"$target\""
         fi
     done
@@ -620,8 +811,8 @@ create_env_file() {
 
     # Note: Only include settings recognized by the app's pydantic Settings class
     # Other settings (PORT, BIND_ADDRESS, DATA_DIR, LOG_DIR, TZ) are set in systemd service
-    cat > /tmp/bambuddy.env << EOF
-# BamBuddy Configuration
+    cat > /tmp/layerpal.env << EOF
+# LayerPal Configuration
 # Generated by install.sh on $(date)
 
 # Debug mode (true = verbose logging)
@@ -637,10 +828,10 @@ EOF
 
     if [[ "$OS_TYPE" == "macos" ]]; then
         # Rootless: install path is user-owned, so write it directly.
-        mv /tmp/bambuddy.env "$env_file"
+        mv /tmp/layerpal.env "$env_file"
         chmod 600 "$env_file"
     else
-        sudo mv /tmp/bambuddy.env "$env_file"
+        sudo mv /tmp/layerpal.env "$env_file"
         sudo chown "$SERVICE_USER:$SERVICE_USER" "$env_file"
         sudo chmod 600 "$env_file"
     fi
@@ -664,13 +855,13 @@ create_systemd_service() {
         protect_home="read-only"
     fi
 
-    # This function overwrites /etc/systemd/system/bambuddy.service outright. Any
+    # This function overwrites /etc/systemd/system/layerpal.service outright. Any
     # ReadWritePaths the operator added by hand — a NAS share for Scheduled
     # Backups, typically — used to disappear with it, and the next backup failed
     # with EROFS ("Read-only file system"), which reads like a permission problem
     # and is not one (issue #2544). Back the old unit up and carry those paths
     # forward.
-    local existing_unit="/etc/systemd/system/bambuddy.service"
+    local existing_unit="/etc/systemd/system/layerpal.service"
     local extra_rw=""
     if [[ -f "$existing_unit" ]]; then
         local backup_unit="${existing_unit}.bak-$(date +%Y%m%d-%H%M%S)"
@@ -691,10 +882,10 @@ create_systemd_service() {
         fi
     fi
 
-    cat > /tmp/bambuddy.service << EOF
+    cat > /tmp/layerpal.service << EOF
 [Unit]
-Description=BamBuddy - Bambu Lab Print Management
-Documentation=https://github.com/maziggy/bambuddy
+Description=LayerPal - Bambu Lab Print Management
+Documentation=https://github.com/pcamp96/layerpal
 After=network.target
 
 [Service]
@@ -739,7 +930,7 @@ ProtectHome=$protect_home
 # own shell. If you point Scheduled Backups at such a directory, add it here, or
 # better in a drop-in that survives a reinstall (#2544):
 #
-#   sudo systemctl edit bambuddy
+#   sudo systemctl edit layerpal
 #   [Service]
 #   ReadWritePaths=/mnt/your-nas-share
 #
@@ -749,23 +940,23 @@ ReadWritePaths=$DATA_DIR $LOG_DIR $INSTALL_PATH$extra_rw
 WantedBy=multi-user.target
 EOF
 
-    sudo mv /tmp/bambuddy.service /etc/systemd/system/bambuddy.service
+    sudo mv /tmp/layerpal.service /etc/systemd/system/layerpal.service
     sudo systemctl daemon-reload
 
     log_success "Systemd service created"
 
-    if prompt_yes_no "Enable BamBuddy to start on boot?" "y"; then
-        sudo systemctl enable bambuddy
+    if prompt_yes_no "Enable LayerPal to start on boot?" "y"; then
+        sudo systemctl enable layerpal
         log_success "Service enabled"
     fi
 
-    if prompt_yes_no "Start BamBuddy now?" "y"; then
-        sudo systemctl start bambuddy
+    if prompt_yes_no "Start LayerPal now?" "y"; then
+        sudo systemctl start layerpal
         sleep 2
-        if sudo systemctl is-active --quiet bambuddy; then
-            log_success "BamBuddy is running"
+        if sudo systemctl is-active --quiet layerpal; then
+            log_success "LayerPal is running"
         else
-            log_warn "Service may have failed to start. Check: sudo journalctl -u bambuddy -f"
+            log_warn "Service may have failed to start. Check: sudo journalctl -u layerpal -f"
         fi
     fi
 }
@@ -777,7 +968,7 @@ create_launchd_service() {
 
     log_info "Creating launchd service..."
 
-    local plist_path="$HOME/Library/LaunchAgents/com.bambuddy.app.plist"
+    local plist_path="$HOME/Library/LaunchAgents/com.layerpal.app.plist"
 
     cat > "$plist_path" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -785,7 +976,7 @@ create_launchd_service() {
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.bambuddy.app</string>
+    <string>com.layerpal.app</string>
     <key>ProgramArguments</key>
     <array>
         <string>$INSTALL_PATH/venv/bin/uvicorn</string>
@@ -823,22 +1014,22 @@ create_launchd_service() {
     <key>KeepAlive</key>
     <true/>
     <key>StandardOutPath</key>
-    <string>$LOG_DIR/bambuddy.log</string>
+    <string>$LOG_DIR/layerpal.log</string>
     <key>StandardErrorPath</key>
-    <string>$LOG_DIR/bambuddy.error.log</string>
+    <string>$LOG_DIR/layerpal.error.log</string>
 </dict>
 </plist>
 EOF
 
     log_success "Launchd plist created at $plist_path"
 
-    if prompt_yes_no "Load BamBuddy service now?" "y"; then
+    if prompt_yes_no "Load LayerPal service now?" "y"; then
         launchctl load "$plist_path"
         sleep 2
-        if launchctl list | grep -q "com.bambuddy.app"; then
-            log_success "BamBuddy is running"
+        if launchctl list | grep -q "com.layerpal.app"; then
+            log_success "LayerPal is running"
         else
-            log_warn "Service may have failed to start. Check: cat $LOG_DIR/bambuddy.error.log"
+            log_warn "Service may have failed to start. Check: cat $LOG_DIR/layerpal.error.log"
         fi
     fi
 }
@@ -894,6 +1085,14 @@ parse_args() {
                 SET_SYSTEM_TZ="true"
                 shift
                 ;;
+            --bambuddy)
+                BAMBUDDY_IMPORT="$2"
+                shift 2
+                ;;
+            --bambuddy-data)
+                BAMBUDDY_DATA_DIR="$2"
+                shift 2
+                ;;
             --yes|-y)
                 NON_INTERACTIVE="true"
                 shift
@@ -907,6 +1106,14 @@ parse_args() {
                 ;;
         esac
     done
+
+    case "$BAMBUDDY_IMPORT" in
+        ""|copy|move|skip) ;;
+        *)
+            log_error "--bambuddy must be copy, move or skip (got '$BAMBUDDY_IMPORT')"
+            exit 1
+            ;;
+    esac
 }
 
 gather_config() {
@@ -917,6 +1124,7 @@ gather_config() {
 
     # Installation path
     [[ -z "$INSTALL_PATH" ]] && prompt "Installation directory" "$DEFAULT_INSTALL_PATH" INSTALL_PATH
+    check_install_path
 
     # Branch
     [[ -z "$BRANCH" ]] && prompt "Git branch" "main" BRANCH
@@ -961,6 +1169,9 @@ gather_config() {
     [[ -z "$LOG_DIR" ]] && LOG_DIR="$INSTALL_PATH/logs"
     prompt "Log directory" "$LOG_DIR" LOG_DIR
 
+    # An existing Bambuddy install: import its data, stop its service
+    choose_bambuddy_import
+
     # Debug mode
     if [[ -z "$DEBUG_MODE" ]]; then
         if prompt_yes_no "Enable debug mode?" "n"; then
@@ -994,6 +1205,12 @@ gather_config() {
     echo -e "  Log dir:       ${GREEN}$LOG_DIR${NC}"
     echo -e "  Debug mode:    ${GREEN}$DEBUG_MODE${NC}"
     echo -e "  Log level:     ${GREEN}$LOG_LEVEL${NC}"
+    if [[ -n "$BAMBUDDY_DATA_DIR" ]] && [[ "$BAMBUDDY_IMPORT" != "skip" ]]; then
+        echo -e "  Bambuddy data: ${GREEN}$BAMBUDDY_IMPORT${NC} from $BAMBUDDY_DATA_DIR"
+    fi
+    if [[ "$BAMBUDDY_SERVICE_FOUND" == "true" ]] && [[ "$STOP_BAMBUDDY" == "true" ]]; then
+        echo -e "  Bambuddy:      ${YELLOW}service will be stopped and disabled${NC}"
+    fi
     echo ""
 
     if ! prompt_yes_no "Proceed with installation?" "y"; then
@@ -1046,8 +1263,8 @@ main() {
         fi
         # /opt requires sudo to create and would leave a root-owned tree; default
         # macOS installs to a user-owned location so the whole flow stays rootless.
-        if [[ "$DEFAULT_INSTALL_PATH" == "/opt/bambuddy" ]]; then
-            DEFAULT_INSTALL_PATH="$HOME/bambuddy"
+        if [[ "$DEFAULT_INSTALL_PATH" == "/opt/layerpal" ]]; then
+            DEFAULT_INSTALL_PATH="$HOME/layerpal"
         fi
     fi
 
@@ -1085,11 +1302,12 @@ main() {
         SERVICE_USER="$USER"
     fi
 
-    download_bambuddy
+    download_layerpal
     setup_virtualenv
     sign_python_for_tcc
     build_frontend
     create_directories
+    import_bambuddy
     create_env_file
 
     if [[ "$OS_TYPE" == "macos" ]]; then
@@ -1110,33 +1328,34 @@ main() {
     if [[ "$BIND_ADDRESS" == "0.0.0.0" ]]; then
         local ip_addr
         ip_addr=$(hostname -I 2>/dev/null | awk '{print $1}') || ip_addr="<your-ip>"
-        echo -e "  ${BOLD}Access BamBuddy:${NC}  ${CYAN}http://localhost:$PORT${NC}"
+        echo -e "  ${BOLD}Access LayerPal:${NC}  ${CYAN}http://localhost:$PORT${NC}"
         echo -e "                    ${CYAN}http://$ip_addr:$PORT${NC} (from other devices)"
     else
-        echo -e "  ${BOLD}Access BamBuddy:${NC}  ${CYAN}http://localhost:$PORT${NC}"
+        echo -e "  ${BOLD}Access LayerPal:${NC}  ${CYAN}http://localhost:$PORT${NC}"
     fi
     echo ""
     if [[ "$OS_TYPE" == "macos" ]]; then
         echo -e "  ${BOLD}Manage service:${NC}"
-        echo -e "    Start:   launchctl load ~/Library/LaunchAgents/com.bambuddy.app.plist"
-        echo -e "    Stop:    launchctl unload ~/Library/LaunchAgents/com.bambuddy.app.plist"
-        echo -e "    Logs:    tail -f $LOG_DIR/bambuddy.log"
+        echo -e "    Start:   launchctl load ~/Library/LaunchAgents/com.layerpal.app.plist"
+        echo -e "    Stop:    launchctl unload ~/Library/LaunchAgents/com.layerpal.app.plist"
+        echo -e "    Logs:    tail -f $LOG_DIR/layerpal.log"
     else
         echo -e "  ${BOLD}Manage service:${NC}"
-        echo -e "    Status:  sudo systemctl status bambuddy"
-        echo -e "    Start:   sudo systemctl start bambuddy"
-        echo -e "    Stop:    sudo systemctl stop bambuddy"
-        echo -e "    Logs:    sudo journalctl -u bambuddy -f"
+        echo -e "    Status:  sudo systemctl status layerpal"
+        echo -e "    Start:   sudo systemctl start layerpal"
+        echo -e "    Stop:    sudo systemctl stop layerpal"
+        echo -e "    Logs:    sudo journalctl -u layerpal -f"
     fi
     echo ""
-    echo -e "  ${BOLD}Update BamBuddy:${NC}"
+    echo -e "  ${BOLD}Update LayerPal:${NC}"
     echo -e "    cd $INSTALL_PATH && git pull && source venv/bin/activate"
     echo -e "    pip install -r requirements.lock && cd frontend && npm ci && npm run build"
     if [[ "$OS_TYPE" != "macos" ]]; then
-        echo -e "    sudo systemctl restart bambuddy"
+        echo -e "    sudo systemctl restart layerpal"
     fi
     echo ""
-    echo -e "  ${BOLD}Documentation:${NC}  ${CYAN}https://wiki.bambuddy.cool${NC}"
+    echo -e "  ${BOLD}Documentation:${NC}  ${CYAN}https://github.com/pcamp96/layerpal${NC}"
+    echo -e "                   Features inherited from Bambuddy: ${CYAN}https://wiki.bambuddy.cool${NC}"
     echo ""
 }
 

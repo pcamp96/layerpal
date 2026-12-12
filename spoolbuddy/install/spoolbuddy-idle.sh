@@ -3,7 +3,7 @@
 #
 # Powers the HDMI output off via wlopm after the configured inactivity
 # timeout, driven by swayidle inside the labwc Wayland session. The timeout
-# value is fetched once from the Bambuddy backend on startup so it matches
+# value is fetched once from the LayerPal backend on startup so it matches
 # whatever the user picked in SpoolBuddy Settings → Display.
 #
 # Changes made in the UI are applied live: the daemon writes a
@@ -26,6 +26,7 @@ echo "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-<unset>}"
 echo "PATH=$PATH"
 
 DEFAULT_TIMEOUT=300
+# /opt/bambuddy is the SpoolBuddy installer's default path (see install.sh).
 ENV_FILE="${SPOOLBUDDY_ENV_FILE:-/opt/bambuddy/spoolbuddy/.env}"
 OUTPUT="${SPOOLBUDDY_DISPLAY_OUTPUT:-HDMI-A-1}"
 

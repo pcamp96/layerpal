@@ -3,22 +3,24 @@
 # SpoolBuddy Installation Script for Raspberry Pi
 #
 # Supports two scenarios:
-#   1) SpoolBuddy only — NFC/scale companion connecting to a remote Bambuddy instance
-#   2) SpoolBuddy + Bambuddy — both running natively on this Raspberry Pi
+#   1) SpoolBuddy only — NFC/scale companion connecting to a remote LayerPal instance
+#   2) SpoolBuddy + LayerPal — both running natively on this Raspberry Pi
 #
 # Usage:
-#   Interactive:  curl -fsSL https://raw.githubusercontent.com/maziggy/bambuddy/main/spoolbuddy/install.sh -o install.sh && chmod +x install.sh && sudo ./install.sh
-#   Unattended:   sudo ./install.sh --mode spoolbuddy --bambuddy-url http://192.168.1.100:8000 --api-key bb_xxx --yes
+#   Interactive:  curl -fsSL https://raw.githubusercontent.com/pcamp96/layerpal/main/spoolbuddy/install/install.sh -o install.sh && chmod +x install.sh && sudo ./install.sh
+#   Unattended:   sudo ./install.sh --mode spoolbuddy --layerpal-url http://192.168.1.100:8000 --api-key bb_xxx --yes
 #
 # Options:
 #   --mode MODE          Installation mode: "spoolbuddy" (companion only) or "full" (both)
 #   --repo URL           Git repository URL to install from (default: upstream repo)
 #   --ref REF            Git ref to install (branch/tag/commit, default: main)
-#   --bambuddy-url URL   Bambuddy server URL (required for spoolbuddy mode)
-#   --api-key KEY        Bambuddy API key (required for spoolbuddy mode)
-#   --path PATH          Installation directory (default: /opt/spoolbuddy or /opt/bambuddy)
-#   --port PORT          Bambuddy port (full mode only, default: 8000)
-#   --ssh-pubkey KEY     Bambuddy SSH public key for remote updates
+#   --layerpal-url URL   LayerPal server URL (required for spoolbuddy mode;
+#                        --bambuddy-url still works)
+#   --api-key KEY        LayerPal API key (required for spoolbuddy mode)
+#   --path PATH          Installation directory (default: /opt/bambuddy, the path
+#                        LayerPal's remote SpoolBuddy updates use)
+#   --port PORT          LayerPal port (full mode only, default: 8000)
+#   --ssh-pubkey KEY     LayerPal SSH public key for remote updates
 #   --yes, -y            Non-interactive mode, accept defaults
 #   --help, -h           Show this help message
 #
@@ -36,9 +38,9 @@ CYAN='\033[0;36m'
 BOLD='\033[1m'
 NC='\033[0m'
 
-GITHUB_REPO="https://github.com/maziggy/bambuddy.git"
+GITHUB_REPO="https://github.com/pcamp96/layerpal.git"
 SPOOLBUDDY_SERVICE_USER="spoolbuddy"
-BAMBUDDY_SERVICE_USER="bambuddy"
+LAYERPAL_SERVICE_USER="layerpal"
 
 # Packages needed for SpoolBuddy hardware (NFC reader + scale)
 SYSTEM_PACKAGES="python3 python3-pip python3-venv python3-dev python3-spidev python3-libgpiod gpiod libgpiod-dev i2c-tools git plymouth-themes"
@@ -56,14 +58,14 @@ INSTALL_REPO=""
 INSTALL_REF=""
 DETECTED_INSTALLER_REPO=""
 DETECTED_INSTALLER_REF=""
-BAMBUDDY_URL=""
+LAYERPAL_URL=""
 API_KEY=""
-BAMBUDDY_PORT="8000"
+LAYERPAL_PORT="8000"
 NON_INTERACTIVE="false"
 REBOOT_NEEDED="false"
 KIOSK_USER=""            # auto-detected from $SUDO_USER
-KIOSK_URL=""             # derived from $BAMBUDDY_URL/spoolbuddy?token=$API_KEY
-SSH_PUBKEY=""            # Bambuddy's SSH public key for remote updates
+KIOSK_URL=""             # derived from $LAYERPAL_URL/spoolbuddy?token=$API_KEY
+SSH_PUBKEY=""            # LayerPal's SSH public key for remote updates
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Helpers
@@ -193,14 +195,15 @@ show_help() {
     echo "Usage: sudo $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  --mode MODE          \"spoolbuddy\" (companion only) or \"full\" (Bambuddy + SpoolBuddy)"
+    echo "  --mode MODE          \"spoolbuddy\" (companion only) or \"full\" (LayerPal + SpoolBuddy)"
     echo "  --repo URL           Git repository URL to install from"
     echo "  --ref REF            Git ref to install (branch/tag/commit)"
-    echo "  --bambuddy-url URL   Bambuddy server URL (required for spoolbuddy mode)"
-    echo "  --api-key KEY        Bambuddy API key (required for spoolbuddy mode)"
-    echo "  --path PATH          Installation directory (default: /opt/spoolbuddy or /opt/bambuddy)"
-    echo "  --port PORT          Bambuddy port (full mode only, default: 8000)"
-    echo "  --ssh-pubkey KEY     Bambuddy SSH public key for remote updates"
+    echo "  --layerpal-url URL   LayerPal server URL (required for spoolbuddy mode)"
+    echo "                       (--bambuddy-url still works)"
+    echo "  --api-key KEY        LayerPal API key (required for spoolbuddy mode)"
+    echo "  --path PATH          Installation directory (default: /opt/bambuddy)"
+    echo "  --port PORT          LayerPal port (full mode only, default: 8000)"
+    echo "  --ssh-pubkey KEY     LayerPal SSH public key for remote updates"
     echo "  --yes, -y            Non-interactive mode, accept defaults"
     echo "  --help, -h           Show this help message"
     echo ""
@@ -209,7 +212,7 @@ show_help() {
     echo "    sudo ./install.sh"
     echo ""
     echo "  SpoolBuddy companion (unattended):"
-    echo "    sudo ./install.sh --mode spoolbuddy --bambuddy-url http://192.168.1.100:8000 --api-key bb_xxx -y"
+    echo "    sudo ./install.sh --mode spoolbuddy --layerpal-url http://192.168.1.100:8000 --api-key bb_xxx -y"
     echo ""
     echo "  Full install (unattended):"
     echo "    sudo ./install.sh --mode full --port 8000 -y"
@@ -513,7 +516,7 @@ create_spoolbuddy_user() {
     done
     success "User added to gpio, spi, i2c, video groups"
 
-    # Allow passwordless restart of daemon + kiosk (needed for SSH-based updates from Bambuddy)
+    # Allow passwordless restart of daemon + kiosk (needed for SSH-based updates from LayerPal)
     cat > /etc/sudoers.d/spoolbuddy << 'SUDOERS'
 spoolbuddy ALL=(root) NOPASSWD: /usr/bin/systemctl restart spoolbuddy.service
 spoolbuddy ALL=(root) NOPASSWD: /usr/bin/systemctl restart getty@tty1.service
@@ -570,10 +573,10 @@ create_spoolbuddy_env() {
 # SpoolBuddy Configuration
 # Generated by install.sh on $(date)
 
-# Bambuddy backend URL
-SPOOLBUDDY_BACKEND_URL=$BAMBUDDY_URL
+# LayerPal backend URL
+SPOOLBUDDY_BACKEND_URL=$LAYERPAL_URL
 
-# API key (create one in Bambuddy Settings -> API Keys)
+# API key (create one in LayerPal Settings -> API Keys)
 SPOOLBUDDY_API_KEY=$API_KEY
 
 # NAU7802 scale bus (RPi GPIO2/GPIO3)
@@ -616,7 +619,7 @@ ensure_kiosk_env_access() {
 }
 
 setup_ssh_key() {
-    info "Setting up SSH access for Bambuddy remote updates..."
+    info "Setting up SSH access for LayerPal remote updates..."
 
     local ssh_dir="$INSTALL_PATH/.ssh"
     local auth_keys="$ssh_dir/authorized_keys"
@@ -634,7 +637,7 @@ setup_ssh_key() {
         fi
     else
         # No manual key — the daemon will auto-deploy it on first registration
-        info "SSH key will be deployed automatically when the daemon connects to Bambuddy"
+        info "SSH key will be deployed automatically when the daemon connects to LayerPal"
         touch "$auth_keys"
     fi
 
@@ -647,13 +650,13 @@ create_spoolbuddy_service() {
 
     local after_line="After=network-online.target"
     if [[ "$INSTALL_MODE" == "full" ]]; then
-        after_line="After=network-online.target bambuddy.service"
+        after_line="After=network-online.target layerpal.service"
     fi
 
     cat > /etc/systemd/system/spoolbuddy.service << EOF
 [Unit]
 Description=SpoolBuddy - NFC Spool Management Daemon
-Documentation=https://github.com/maziggy/bambuddy
+Documentation=https://github.com/pcamp96/layerpal
 $after_line
 Wants=network-online.target
 
@@ -678,31 +681,31 @@ EOF
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Bambuddy Installation (full mode only)
+# LayerPal Installation (full mode only)
 # ─────────────────────────────────────────────────────────────────────────────
 
-create_bambuddy_user() {
-    if id "$BAMBUDDY_SERVICE_USER" &>/dev/null; then
-        info "User '$BAMBUDDY_SERVICE_USER' already exists"
+create_layerpal_user() {
+    if id "$LAYERPAL_SERVICE_USER" &>/dev/null; then
+        info "User '$LAYERPAL_SERVICE_USER' already exists"
         return
     fi
 
-    info "Creating service user '$BAMBUDDY_SERVICE_USER'..."
-    useradd --system --shell /usr/sbin/nologin --home-dir "$INSTALL_PATH" "$BAMBUDDY_SERVICE_USER"
+    info "Creating service user '$LAYERPAL_SERVICE_USER'..."
+    useradd --system --shell /usr/sbin/nologin --home-dir "$INSTALL_PATH" "$LAYERPAL_SERVICE_USER"
     success "Service user created"
 }
 
-setup_bambuddy_venv() {
+setup_layerpal_venv() {
     cd "$INSTALL_PATH"
 
-    run_with_progress "Creating Bambuddy venv" $PYTHON_CMD -m venv venv
+    run_with_progress "Creating LayerPal venv" $PYTHON_CMD -m venv venv
     run_with_progress "Upgrading pip" "$INSTALL_PATH/venv/bin/pip" install --upgrade pip
     # The tested pins; requirements.txt only for a checkout from before the lock.
     local requirements=requirements.lock
     [ -f "$requirements" ] || requirements=requirements.txt
-    run_with_progress "Installing Bambuddy dependencies" "$INSTALL_PATH/venv/bin/pip" install -r "$requirements"
+    run_with_progress "Installing LayerPal dependencies" "$INSTALL_PATH/venv/bin/pip" install -r "$requirements"
 
-    chown -R "$BAMBUDDY_SERVICE_USER:$BAMBUDDY_SERVICE_USER" "$INSTALL_PATH/venv"
+    chown -R "$LAYERPAL_SERVICE_USER:$LAYERPAL_SERVICE_USER" "$INSTALL_PATH/venv"
 }
 
 install_nodejs() {
@@ -731,13 +734,13 @@ build_frontend() {
     run_with_progress "Building frontend" npm run build
 }
 
-create_bambuddy_env() {
-    info "Creating Bambuddy configuration..."
+create_layerpal_env() {
+    info "Creating LayerPal configuration..."
 
     local env_file="$INSTALL_PATH/.env"
 
     cat > "$env_file" << EOF
-# Bambuddy Configuration
+# LayerPal Configuration
 # Generated by install.sh on $(date)
 
 DEBUG=false
@@ -745,19 +748,19 @@ LOG_LEVEL=INFO
 LOG_TO_FILE=true
 EOF
 
-    chown "$BAMBUDDY_SERVICE_USER:$BAMBUDDY_SERVICE_USER" "$env_file"
+    chown "$LAYERPAL_SERVICE_USER:$LAYERPAL_SERVICE_USER" "$env_file"
     chmod 600 "$env_file"
     success "Configuration saved to $env_file"
 }
 
-create_bambuddy_directories() {
+create_layerpal_directories() {
     mkdir -p "$INSTALL_PATH/data" "$INSTALL_PATH/logs"
-    chown -R "$BAMBUDDY_SERVICE_USER:$BAMBUDDY_SERVICE_USER" "$INSTALL_PATH/data" "$INSTALL_PATH/logs"
+    chown -R "$LAYERPAL_SERVICE_USER:$LAYERPAL_SERVICE_USER" "$INSTALL_PATH/data" "$INSTALL_PATH/logs"
     success "Data directories created"
 }
 
-create_bambuddy_service() {
-    info "Creating Bambuddy systemd service..."
+create_layerpal_service() {
+    info "Creating LayerPal systemd service..."
 
     # ProtectHome=true hides /home/* from the service, which breaks ExecStart
     # when INSTALL_PATH lives under /home (issue #1685, as in install/install.sh).
@@ -772,7 +775,15 @@ create_bambuddy_service() {
     # had added — a NAS share for Scheduled Backups, typically — after which the
     # backups failed with EROFS, which looks like a permission problem and is not
     # one (issue #2544). Back the old unit up and carry those paths forward.
-    local existing_unit="/etc/systemd/system/bambuddy.service"
+    #
+    # A device set up before the rename runs this same app as bambuddy.service.
+    # Its custom paths are carried over too, and it is stopped and disabled
+    # below: it would hold port 8000 against the new unit.
+    local existing_unit="/etc/systemd/system/layerpal.service"
+    local old_unit="/etc/systemd/system/bambuddy.service"
+    if [[ ! -f "$existing_unit" ]] && [[ -f "$old_unit" ]]; then
+        existing_unit="$old_unit"
+    fi
     local extra_rw=""
     if [[ -f "$existing_unit" ]]; then
         local backup_unit="${existing_unit}.bak-$(date +%Y%m%d-%H%M%S)"
@@ -792,16 +803,16 @@ create_bambuddy_service() {
         fi
     fi
 
-    cat > /etc/systemd/system/bambuddy.service << EOF
+    cat > /etc/systemd/system/layerpal.service << EOF
 [Unit]
-Description=Bambuddy - Bambu Lab Print Management
-Documentation=https://github.com/maziggy/bambuddy
+Description=LayerPal - 3D printer farm management
+Documentation=https://github.com/pcamp96/layerpal
 After=network.target
 
 [Service]
 Type=simple
-User=$BAMBUDDY_SERVICE_USER
-Group=$BAMBUDDY_SERVICE_USER
+User=$LAYERPAL_SERVICE_USER
+Group=$LAYERPAL_SERVICE_USER
 WorkingDirectory=$INSTALL_PATH
 EnvironmentFile=$INSTALL_PATH/.env
 Environment="DATA_DIR=$INSTALL_PATH/data"
@@ -812,7 +823,7 @@ Environment="LOG_DIR=$INSTALL_PATH/logs"
 # camera tile hangs the stop until systemd SIGKILLs, skipping the WAL
 # checkpoint and the MQTT / virtual-printer teardown. A kiosk sitting on the
 # printers page holds exactly such a stream open, so this bites every reboot.
-ExecStart=$INSTALL_PATH/venv/bin/uvicorn backend.app.main:app --host 0.0.0.0 --port $BAMBUDDY_PORT --loop asyncio --timeout-graceful-shutdown 5
+ExecStart=$INSTALL_PATH/venv/bin/uvicorn backend.app.main:app --host 0.0.0.0 --port $LAYERPAL_PORT --loop asyncio --timeout-graceful-shutdown 5
 Restart=on-failure
 RestartSec=5
 # Backstop only — uvicorn bounds its own wait at 5s and teardown takes ~1-2s.
@@ -821,7 +832,7 @@ StandardOutput=journal
 StandardError=journal
 
 # Allow binding to privileged ports (322 RTSP, 990 FTPS) for Virtual Printer
-# mode. The Bambuddy-only installer has had this since #757; this unit did not,
+# mode. The LayerPal-only installer has had this since #757; this unit did not,
 # so a full-mode install produced a virtual printer whose sockets never opened
 # (#2549). Compatible with NoNewPrivileges below — systemd raises the ambient
 # set at exec, which is not the escalation that setting forbids.
@@ -833,22 +844,28 @@ ProtectSystem=strict
 ProtectHome=$protect_home
 # ProtectSystem=strict makes every path outside the ones below read-only for this
 # service. To back up to a NAS share, add it here or in a drop-in that survives a
-# reinstall: sudo systemctl edit bambuddy → [Service] → ReadWritePaths=/mnt/share
+# reinstall: sudo systemctl edit layerpal → [Service] → ReadWritePaths=/mnt/share
 ReadWritePaths=$INSTALL_PATH/data $INSTALL_PATH/logs $INSTALL_PATH$extra_rw
 
 [Install]
 WantedBy=multi-user.target
 EOF
 
+    if [[ -f "$old_unit" ]]; then
+        info "Stopping and disabling the old bambuddy service (replaced by layerpal)..."
+        systemctl stop bambuddy.service 2>/dev/null || true
+        systemctl disable bambuddy.service 2>/dev/null || true
+    fi
+
     systemctl daemon-reload
-    systemctl enable bambuddy.service
-    success "Bambuddy service created and enabled"
+    systemctl enable layerpal.service
+    success "LayerPal service created and enabled"
 }
 
 bootstrap_spoolbuddy_kiosk_key() {
     # Provision an API key for the local SpoolBuddy kiosk and write it into
-    # spoolbuddy/.env. Runs against the Bambuddy DB directly (via the CLI),
-    # so the bambuddy service does not need to be running yet.
+    # spoolbuddy/.env. Runs against the LayerPal DB directly (via the CLI),
+    # so the layerpal service does not need to be running yet.
     info "Provisioning SpoolBuddy kiosk API key..."
 
     local env_file="$INSTALL_PATH/spoolbuddy/.env"
@@ -860,7 +877,7 @@ bootstrap_spoolbuddy_kiosk_key() {
     # CWD must be $INSTALL_PATH so `python -m backend.app.cli` finds the backend
     # package on sys.path (matches the systemd unit's WorkingDirectory).
     local kiosk_key
-    if ! kiosk_key="$(cd "$INSTALL_PATH" && sudo -u "$BAMBUDDY_SERVICE_USER" \
+    if ! kiosk_key="$(cd "$INSTALL_PATH" && sudo -u "$LAYERPAL_SERVICE_USER" \
             env DATA_DIR="$INSTALL_PATH/data" LOG_DIR="$INSTALL_PATH/logs" \
             "$INSTALL_PATH/venv/bin/python" -m backend.app.cli kiosk-bootstrap --force)"; then
         error "Failed to bootstrap SpoolBuddy kiosk API key"
@@ -1022,7 +1039,7 @@ setup_kiosk() {
 
     # Detect kiosk user (the human user who ran sudo)
     KIOSK_USER="${SUDO_USER:-$(logname 2>/dev/null || echo pi)}"
-    KIOSK_URL="${BAMBUDDY_URL}/spoolbuddy?token=${API_KEY}"
+    KIOSK_URL="${LAYERPAL_URL}/spoolbuddy?token=${API_KEY}"
     local KIOSK_HOME
     KIOSK_HOME=$(eval echo "~$KIOSK_USER")
 
@@ -1260,7 +1277,7 @@ else
     kiosk_url="\$FALLBACK_URL"
 fi
 
-# Wait for the Bambuddy backend to be reachable before launching Chromium.
+# Wait for the LayerPal backend to be reachable before launching Chromium.
 # Without this the browser opens before uvicorn has bound to the port on a
 # cold boot and the user sees an ERR_CONNECTION_REFUSED splash until they
 # manually reload. Probe /health (no auth, no body) with a short timeout.
@@ -1375,8 +1392,8 @@ parse_args() {
                 INSTALL_REF="$2"
                 shift 2
                 ;;
-            --bambuddy-url)
-                BAMBUDDY_URL="$2"
+            --layerpal-url|--bambuddy-url)
+                LAYERPAL_URL="$2"
                 shift 2
                 ;;
             --api-key)
@@ -1388,7 +1405,7 @@ parse_args() {
                 shift 2
                 ;;
             --port)
-                BAMBUDDY_PORT="$2"
+                LAYERPAL_PORT="$2"
                 shift 2
                 ;;
             --ssh-pubkey)
@@ -1418,9 +1435,9 @@ ask_install_mode() {
     echo -e "${BOLD}How would you like to set up SpoolBuddy?${NC}"
     echo ""
     echo -e "  ${CYAN}1)${NC} SpoolBuddy only"
-    echo "     NFC reader + scale on this RPi, Bambuddy runs on another device"
+    echo "     NFC reader + scale on this RPi, LayerPal runs on another device"
     echo ""
-    echo -e "  ${CYAN}2)${NC} SpoolBuddy + Bambuddy"
+    echo -e "  ${CYAN}2)${NC} SpoolBuddy + LayerPal"
     echo "     Both running natively on this Raspberry Pi"
     echo ""
 
@@ -1441,13 +1458,12 @@ gather_config() {
     echo -e "${CYAN}─────────────────────────────────────────${NC}"
     echo ""
 
-    # Set default install path based on mode
+    # Default install path. It keeps Bambuddy's name on purpose: LayerPal's
+    # remote SpoolBuddy update (backend/app/services/spoolbuddy_ssh.py) runs
+    # git and pip in /opt/bambuddy on the device, and re-running this script
+    # on an existing device then switches that checkout over to LayerPal.
     if [[ -z "$INSTALL_PATH" ]]; then
-        if [[ "$INSTALL_MODE" == "full" ]]; then
-            INSTALL_PATH="/opt/bambuddy"
-        else
-            INSTALL_PATH="/opt/bambuddy"
-        fi
+        INSTALL_PATH="/opt/bambuddy"
     fi
     prompt "Installation directory" "$INSTALL_PATH" INSTALL_PATH
 
@@ -1493,32 +1509,32 @@ gather_config() {
     fi
 
     if [[ "$INSTALL_MODE" == "spoolbuddy" ]]; then
-        # Need remote Bambuddy URL and API key
+        # Need remote LayerPal URL and API key
         echo ""
-        info "SpoolBuddy needs to connect to your Bambuddy server."
-        info "You can find/create an API key in Bambuddy under Settings -> API Keys."
+        info "SpoolBuddy needs to connect to your LayerPal server."
+        info "You can find/create an API key in LayerPal under Settings -> API Keys."
         echo ""
 
-        while [[ -z "$BAMBUDDY_URL" ]]; do
-            prompt "Bambuddy server URL (e.g. http://192.168.1.100:8000)" "" BAMBUDDY_URL
-            if [[ -z "$BAMBUDDY_URL" ]]; then
-                warn "Bambuddy URL is required"
+        while [[ -z "$LAYERPAL_URL" ]]; do
+            prompt "LayerPal server URL (e.g. http://192.168.1.100:8000)" "" LAYERPAL_URL
+            if [[ -z "$LAYERPAL_URL" ]]; then
+                warn "LayerPal URL is required"
             fi
         done
 
         while [[ -z "$API_KEY" ]]; do
-            prompt "Bambuddy API key" "" API_KEY
+            prompt "LayerPal API key" "" API_KEY
             if [[ -z "$API_KEY" ]]; then
                 warn "API key is required"
             fi
         done
     else
-        # Full mode — Bambuddy runs locally
-        prompt "Bambuddy port" "$BAMBUDDY_PORT" BAMBUDDY_PORT
-        BAMBUDDY_URL="http://localhost:$BAMBUDDY_PORT"
+        # Full mode — LayerPal runs locally
+        prompt "LayerPal port" "$LAYERPAL_PORT" LAYERPAL_PORT
+        LAYERPAL_URL="http://localhost:$LAYERPAL_PORT"
 
         echo ""
-        info "After installation, create an API key in Bambuddy (Settings -> API Keys)"
+        info "After installation, create an API key in LayerPal (Settings -> API Keys)"
         info "and update it in: $INSTALL_PATH/spoolbuddy/.env"
         API_KEY="CHANGE_ME_AFTER_SETUP"
     fi
@@ -1527,15 +1543,15 @@ gather_config() {
     echo ""
     echo -e "${BOLD}Installation Summary${NC}"
     echo -e "${CYAN}─────────────────────────────────────────${NC}"
-    echo -e "  Mode:           ${GREEN}$([ "$INSTALL_MODE" == "full" ] && echo "Bambuddy + SpoolBuddy" || echo "SpoolBuddy only")${NC}"
+    echo -e "  Mode:           ${GREEN}$([ "$INSTALL_MODE" == "full" ] && echo "LayerPal + SpoolBuddy" || echo "SpoolBuddy only")${NC}"
     echo -e "  Install path:   ${GREEN}$INSTALL_PATH${NC}"
     echo -e "  Git repo:       ${GREEN}$INSTALL_REPO${NC}"
     echo -e "  Git ref:        ${GREEN}$INSTALL_REF${NC}"
     if [[ "$INSTALL_MODE" == "full" ]]; then
-        echo -e "  Bambuddy port:  ${GREEN}$BAMBUDDY_PORT${NC}"
-        echo -e "  Bambuddy URL:   ${GREEN}$BAMBUDDY_URL${NC}"
+        echo -e "  LayerPal port:  ${GREEN}$LAYERPAL_PORT${NC}"
+        echo -e "  LayerPal URL:   ${GREEN}$LAYERPAL_URL${NC}"
     else
-        echo -e "  Bambuddy URL:   ${GREEN}$BAMBUDDY_URL${NC}"
+        echo -e "  LayerPal URL:   ${GREEN}$LAYERPAL_URL${NC}"
     fi
     echo ""
 
@@ -1563,7 +1579,7 @@ main() {
     echo -e "${CYAN}║  |____/| .__/ \\___/ \\___/|_|____/ \\__,_|\\__,_|\\__,_|\\__, |║${NC}"
     echo -e "${CYAN}║        |_|                                          |___/ ║${NC}"
     echo -e "${CYAN}║                                                          ║${NC}"
-    echo -e "${CYAN}║          NFC Spool Management for Bambuddy               ║${NC}"
+    echo -e "${CYAN}║          NFC Spool Management for LayerPal               ║${NC}"
     echo -e "${CYAN}║                                                          ║${NC}"
     echo -e "${CYAN}╚══════════════════════════════════════════════════════════╝${NC}"
     echo ""
@@ -1636,16 +1652,16 @@ main() {
     create_spoolbuddy_service
     echo ""
 
-    # ── Step 5: Bambuddy setup (full mode only) ───────────────────────────
+    # ── Step 5: LayerPal setup (full mode only) ───────────────────────────
     if [[ "$INSTALL_MODE" == "full" ]]; then
-        info "Setting up Bambuddy..."
-        create_bambuddy_user
-        setup_bambuddy_venv
+        info "Setting up LayerPal..."
+        create_layerpal_user
+        setup_layerpal_venv
         install_nodejs
         build_frontend
-        create_bambuddy_directories
-        create_bambuddy_env
-        create_bambuddy_service
+        create_layerpal_directories
+        create_layerpal_env
+        create_layerpal_service
         bootstrap_spoolbuddy_kiosk_key
         echo ""
     fi
@@ -1663,9 +1679,9 @@ main() {
     ip_addr=$(hostname -I 2>/dev/null | awk '{print $1}') || ip_addr="<your-ip>"
 
     if [[ "$INSTALL_MODE" == "full" ]]; then
-        echo -e "  ${BOLD}Bambuddy:${NC}         ${CYAN}http://$ip_addr:$BAMBUDDY_PORT${NC}"
+        echo -e "  ${BOLD}LayerPal:${NC}         ${CYAN}http://$ip_addr:$LAYERPAL_PORT${NC}"
     else
-        echo -e "  ${BOLD}SpoolBuddy:${NC}       Connecting to ${CYAN}$BAMBUDDY_URL${NC}"
+        echo -e "  ${BOLD}SpoolBuddy:${NC}       Connecting to ${CYAN}$LAYERPAL_URL${NC}"
     fi
     echo -e "  ${BOLD}Kiosk URL:${NC}        ${CYAN}$KIOSK_URL${NC}"
     echo -e "  ${BOLD}Kiosk user:${NC}       ${CYAN}$KIOSK_USER${NC}"
@@ -1675,7 +1691,7 @@ main() {
         echo -e "  ${BOLD}Next steps:${NC}"
         echo -e "    1. Reboot (required for kiosk, Plymouth splash, and hardware changes)"
         echo -e "    2. The touchscreen kiosk will start automatically after reboot"
-        echo -e "    3. On another device, open ${CYAN}http://$ip_addr:$BAMBUDDY_PORT${NC} to complete first-run admin setup"
+        echo -e "    3. On another device, open ${CYAN}http://$ip_addr:$LAYERPAL_PORT${NC} to complete first-run admin setup"
     fi
 
     echo ""
@@ -1683,8 +1699,8 @@ main() {
     echo -e "    SpoolBuddy status:   ${CYAN}sudo systemctl status spoolbuddy${NC}"
     echo -e "    SpoolBuddy logs:     ${CYAN}sudo journalctl -u spoolbuddy -f${NC}"
     if [[ "$INSTALL_MODE" == "full" ]]; then
-        echo -e "    Bambuddy status:     ${CYAN}sudo systemctl status bambuddy${NC}"
-        echo -e "    Bambuddy logs:       ${CYAN}sudo journalctl -u bambuddy -f${NC}"
+        echo -e "    LayerPal status:     ${CYAN}sudo systemctl status layerpal${NC}"
+        echo -e "    LayerPal logs:       ${CYAN}sudo journalctl -u layerpal -f${NC}"
     fi
 
     echo ""

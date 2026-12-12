@@ -1,13 +1,12 @@
 services:
-  bambuddy:
-    # LayerPal has no published image yet, so this always builds from source.
-    # (Upstream pulls ghcr.io/maziggy/bambuddy, which is stock Bambuddy.)
-    image: layerpal:local
+  layerpal:
+    # Tags: latest (stable releases), beta, daily, main
+    image: ghcr.io/pcamp96/layerpal:latest
     build: .
-    pull_policy: build
     # Usage:
-    #   docker compose up -d --build  → builds from this checkout and starts it
-    container_name: bambuddy
+    #   docker compose up -d          → pulls the pre-built image from ghcr.io
+    #   docker compose up -d --build  → builds locally from source
+    container_name: layerpal
     # File ownership inside the data and logs volumes is normalised by the
     # entrypoint at startup (chowns to PUID:PGID and drops privileges via
     # gosu before running the app). Override PUID / PGID below to match
@@ -54,18 +53,21 @@ services:
     # → ~60 processes → ~210 MB instead.
     #
     # Bridge mode is the normal setup for any Linux host that runs
-    # Bambuddy alongside other services (NAS, multi-tenant Docker VM,
+    # LayerPal alongside other services (NAS, multi-tenant Docker VM,
     # Synology DSM, Unraid) — `network_mode: host` would conflict with
-    # ports those other services already bind. Bambuddy uses host mode by
+    # ports those other services already bind. LayerPal uses host mode by
     # default because SSDP printer discovery needs L2 multicast, but it's
     # a deliberate trade-off, not a security-blind default; setups that
     # forgo discovery (add printers by IP) can stay on bridge with the
     # narrowed range above.
     volumes:
-      - bambuddy_data:/app/data
-      - bambuddy_logs:/app/logs
+      # Moving from Bambuddy: stop its container and mount its data volume
+      # (bambuddy_data, or <folder>_bambuddy_data) or folder here instead, or
+      # let install/docker-install.sh copy it into layerpal_data for you.
+      - layerpal_data:/app/data
+      - layerpal_logs:/app/logs
       #
-      # OPTIONAL — only needed if you ALSO run a native install of Bambuddy
+      # OPTIONAL — only needed if you ALSO run a native install of LayerPal
       # on the same host and want both installs to share the same Virtual
       # Printer CA certificate (so the slicer only has to trust one CA).
       # Most Docker-only users should leave this commented out — the
@@ -77,28 +79,28 @@ services:
       # Mount scheduled backup output to NAS or external storage
       # Backups default to DATA_DIR/backups/ inside the data volume.
       # Uncomment to store them externally (e.g. on a NAS share).
-      #- /path/to/nas/bambuddy-backups:/app/data/backups
+      #- /path/to/nas/layerpal-backups:/app/data/backups
       #
       # Tailscale integration (optional): mount the host's tailscaled socket
-      # so Bambuddy can request Let's Encrypt certs for virtual printers via
+      # so LayerPal can request Let's Encrypt certs for virtual printers via
       # your tailnet's MagicDNS name. Requires:
       #   1. Tailscale installed + `tailscale up` completed on the host
       #   2. `sudo tailscale set --operator=<container-user>` on the host so
       #      the user running the container can call `tailscale cert`
       # Without this mount, the Tailscale toggle in the UI is harmless —
-      # Bambuddy falls back to self-signed certs.
+      # LayerPal falls back to self-signed certs.
       #- /var/run/tailscale/tailscaled.sock:/var/run/tailscale/tailscaled.sock
       #
       # Using a self signed certificate for Home Assistant
       # Add your certificate to certs directory and mount it to the container.
       # The certificate will be added to the system trust store on container startup.
       # Enable the system trust store with the USE_SYSTEM_TRUST_STORE env var to
-      # have Bambuddy trust the certificate.
+      # have LayerPal trust the certificate.
       # - /path/to/certs:/usr/local/share/ca-certificates
       #
       # External library folders. Mount the host paths the operator wants
       # users to be able to register as external folders. The in-container
-      # paths chosen here MUST appear in BAMBUDDY_EXTERNAL_ROOTS below.
+      # paths chosen here MUST appear in LAYERPAL_EXTERNAL_ROOTS below.
       # Read-only (:ro) is recommended unless you want users uploading
       # files back to the host share.
       #- /mnt/nas/3d-prints:/external/nas:ro
@@ -111,7 +113,7 @@ services:
       # show up as your user on the host. Defaults to 1000:1000.
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
-      # Port BamBuddy runs on (default: 8000)
+      # Port LayerPal runs on (default: 8000)
       # Usage: PORT=8080 docker compose up -d
       - PORT=${PORT:-8000}
       # Directory this compose file lives in, so Settings → Updates can print
@@ -120,12 +122,12 @@ services:
       # have Compose fill it in from the shell you run `docker compose` in; the
       # field is also editable in Settings if you would rather set it there or
       # if you drive Compose with `-f` from elsewhere.
-      #- BAMBUDDY_COMPOSE_DIR=${PWD}
+      #- LAYERPAL_COMPOSE_DIR=${PWD}
       # Virtual printer: Set to the Docker host's IP when using bridge mode (ports:).
       # Required for FTP passive mode to work behind NAT.
       # Example: VIRTUAL_PRINTER_PASV_ADDRESS=192.168.1.100
       #- VIRTUAL_PRINTER_PASV_ADDRESS=
-      # Virtual printer: the address slicers use to reach Bambuddy, written into
+      # Virtual printer: the address slicers use to reach LayerPal, written into
       # the MQTT status the slicer reads its upload destination from. Only needed
       # in bridge mode, where that address belongs to the host and the container
       # cannot see it — without this the slicer is told the container IP (e.g.
@@ -135,7 +137,7 @@ services:
       #- VIRTUAL_PRINTER_ADVERTISE_ADDRESS=
       #
       # External PostgreSQL (optional — uses SQLite by default)
-      # Example: DATABASE_URL=postgresql+asyncpg://bambuddy:password@db-host:5432/bambuddy
+      # Example: DATABASE_URL=postgresql+asyncpg://layerpal:password@db-host:5432/layerpal
       #- DATABASE_URL=
       #
       # Slicer API sidecar (optional — Settings → "Use Slicer API" toggles this on).
@@ -156,15 +158,18 @@ services:
       # The paths must also be bind-mounted from the host — uncomment
       # the matching volume snippet below.
       # Example for a single NAS mount:
-      #- BAMBUDDY_EXTERNAL_ROOTS=/external/nas
+      #- LAYERPAL_EXTERNAL_ROOTS=/external/nas
       # Example for two roots:
-      #- BAMBUDDY_EXTERNAL_ROOTS=/external/nas:/external/projects
+      #- LAYERPAL_EXTERNAL_ROOTS=/external/nas:/external/projects
+      #
+      # Every LAYERPAL_* variable here was BAMBUDDY_* in Bambuddy; the old
+      # names still work.
       #
       # Enable System Trust Store for certificate validation (e.g. for local Home Assistant)
       # You also need to mount your certificates to the container (see volumes section above).
       # - USE_SYSTEM_TRUST_STORE=true
     restart: unless-stopped
-    # Docker's default is 10s, after which it SIGKILLs. Bambuddy shuts down in
+    # Docker's default is 10s, after which it SIGKILLs. LayerPal shuts down in
     # well under that (uvicorn caps its wait on in-flight requests at 5s, then
     # the app checkpoints the SQLite WAL, disconnects MQTT and stops the virtual
     # printers), but a Pi with several virtual printers and a slow SD card can be
@@ -173,21 +178,24 @@ services:
     stop_grace_period: 30s
 
   # Optional: External PostgreSQL database
-  # Uncomment to run Postgres alongside Bambuddy (or use an external Postgres host)
+  # Uncomment to run Postgres alongside LayerPal (or use an external Postgres host)
   #postgres:
   #  image: postgres:16-alpine
-  #  container_name: bambuddy-db
+  #  container_name: layerpal-db
   #  restart: unless-stopped
   #  environment:
-  #    POSTGRES_USER: bambuddy
+  #    POSTGRES_USER: layerpal
   #    POSTGRES_PASSWORD: changeme
-  #    POSTGRES_DB: bambuddy
+  #    POSTGRES_DB: layerpal
   #  volumes:
-  #    - bambuddy_pgdata:/var/lib/postgresql/data
+  #    - layerpal_pgdata:/var/lib/postgresql/data
   #  ports:
   #    - "5432:5432"
 
+# Fixed names, so the volumes are the same whatever folder this file is in.
 volumes:
-  bambuddy_data:
-  bambuddy_logs:
-  #bambuddy_pgdata:
+  layerpal_data:
+    name: layerpal_data
+  layerpal_logs:
+    name: layerpal_logs
+  #layerpal_pgdata:

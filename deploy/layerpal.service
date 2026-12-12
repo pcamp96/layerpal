@@ -1,22 +1,22 @@
-# BamBuddy Systemd Service Template
+# LayerPal Systemd Service Template
 #
 # INSTALLATION:
-# 1. Copy this file to /etc/systemd/system/bambuddy.service
+# 1. Copy this file to /etc/systemd/system/layerpal.service
 # 2. Replace placeholders:
-#    - INSTALL_PATH: Where BamBuddy is installed (e.g., /opt/bambuddy)
-#    - SERVICE_USER: User to run as (e.g., bambuddy)
-#    - DATA_DIR: Data directory (e.g., /opt/bambuddy/data)
-#    - LOG_DIR: Log directory (e.g., /opt/bambuddy/logs)
+#    - INSTALL_PATH: Where LayerPal is installed (e.g., /opt/layerpal)
+#    - SERVICE_USER: User to run as (e.g., layerpal)
+#    - DATA_DIR: Data directory (e.g., /opt/layerpal/data)
+#    - LOG_DIR: Log directory (e.g., /opt/layerpal/logs)
 # 3. Run: sudo systemctl daemon-reload
-# 4. Run: sudo systemctl enable bambuddy
-# 5. Run: sudo systemctl start bambuddy
+# 4. Run: sudo systemctl enable layerpal
+# 5. Run: sudo systemctl start layerpal
 #
 # Or use the install script: ./install/install.sh
 #
 
 [Unit]
-Description=BamBuddy - Bambu Lab Print Management
-Documentation=https://github.com/maziggy/bambuddy
+Description=LayerPal - 3D printer farm management
+Documentation=https://github.com/pcamp96/layerpal
 After=network.target
 
 [Service]
@@ -54,13 +54,13 @@ RestartSec=5
 TimeoutStopSec=30
 
 # Kill zombie ffmpeg processes (timelapse processing)
-ExecStartPre=-/usr/bin/pkill -9 -f "ffmpeg.*bambuddy"
-ExecStopPost=-/usr/bin/pkill -9 -f "ffmpeg.*bambuddy"
+ExecStartPre=-/usr/bin/pkill -9 -f "ffmpeg.*layerpal"
+ExecStopPost=-/usr/bin/pkill -9 -f "ffmpeg.*layerpal"
 
 # Logging
 StandardOutput=journal
 StandardError=journal
-SyslogIdentifier=bambuddy
+SyslogIdentifier=layerpal
 
 # Allow binding to privileged ports (322 RTSP, 990 FTPS) for Virtual Printer
 # mode. Without this the VP's sockets never open and the slicer simply never
@@ -76,7 +76,7 @@ PrivateTmp=true
 ProtectSystem=strict
 # ProtectHome=true hides /home/* and breaks ExecStart when INSTALL_PATH is
 # under /home (issue #1685). Default is the safer read-only; flip to true if
-# your INSTALL_PATH is outside /home (e.g. /opt/bambuddy).
+# your INSTALL_PATH is outside /home (e.g. /opt/layerpal).
 ProtectHome=read-only
 #
 # ProtectSystem=strict mounts EVERYTHING outside these three paths read-only for
@@ -87,7 +87,7 @@ ProtectHome=read-only
 # So if you point Scheduled Backups at a directory outside the install, data and
 # log dirs, add it here — or better, in a drop-in that survives a reinstall:
 #
-#   sudo systemctl edit bambuddy
+#   sudo systemctl edit layerpal
 #   [Service]
 #   ReadWritePaths=/mnt/your-nas-share
 #

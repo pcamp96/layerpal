@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 #
-# BamBuddy Docker Installation Script
+# LayerPal Docker Installation Script
 # Supports: Linux (all distros), macOS
 #
 # Usage:
-#   Interactive:  curl -fsSL https://raw.githubusercontent.com/maziggy/bambuddy/main/install/docker-install.sh -o docker-install.sh && chmod +x docker-install.sh && ./docker-install.sh
-#   Unattended:   ./docker-install.sh --path /opt/bambuddy --port 8000 --yes
+#   Interactive:  curl -fsSL https://raw.githubusercontent.com/pcamp96/layerpal/main/install/docker-install.sh -o docker-install.sh && chmod +x docker-install.sh && ./docker-install.sh
+#   Unattended:   ./docker-install.sh --path /opt/layerpal --port 8000 --yes
 #
 # Options:
-#   --path PATH        Installation directory (default: /opt/bambuddy)
+#   --path PATH        Installation directory (default: /opt/layerpal)
 #   --port PORT        Port to expose (default: 8000)
 #   --tz TIMEZONE      Timezone (default: system timezone or UTC)
 #   --build            Build from source instead of using pre-built image
+#   --bambuddy MODE    What to do with an existing Bambuddy install's data:
+#                      copy (default), move or skip. Env: LAYERPAL_BAMBUDDY
+#   --bambuddy-data SRC  Bambuddy data to import: a Docker volume name or a
+#                      host directory (default: found automatically)
 #   --yes, -y          Non-interactive mode, accept defaults
 #   --redirect-990     (Deprecated, no longer needed — FTP binds to port 990 directly)
 #   --help, -h         Show this help message
@@ -29,7 +33,7 @@ NC='\033[0m' # No Color
 BOLD='\033[1m'
 
 # Default values
-DEFAULT_INSTALL_PATH="/opt/bambuddy"
+DEFAULT_INSTALL_PATH="/opt/layerpal"
 DEFAULT_PORT="8000"
 
 # Script variables
@@ -42,22 +46,36 @@ OS_TYPE=""
 DOCKER_CMD=""
 REDIRECT_990="false"
 
+# Bambuddy migration. The modes mirror the Windows installer's
+# /BAMBUDDY=copy|move|skip switch.
+BAMBUDDY_IMPORT="${LAYERPAL_BAMBUDDY:-}"
+BAMBUDDY_SOURCE=""
+BAMBUDDY_CONTAINER=""
+BAMBUDDY_SERVICE_FOUND="false"
+STOP_BAMBUDDY="true"
+
 # -----------------------------------------------------------------------------
 # Helper Functions
 # -----------------------------------------------------------------------------
 
 print_banner() {
+    local line
     echo -e "${CYAN}"
     echo "╔════════════════════════════════════════════════════════╗"
     echo "║                                                        ║"
-    echo "║   ____                  _               _     _        ║"
-    echo "║  | __ )  __ _ _ __ ___ | |__  _   _  __| | __| |_   _  ║"
-    echo "║  |  _ \\ / _\` | '_ \` _ \\| '_ \\| | | |/ _\` |/ _\` | | | | ║"
-    echo "║  | |_) | (_| | | | | | | |_) | |_| | (_| | (_| | |_| | ║"
-    echo "║  |____/ \\__,_|_| |_| |_|_.__/ \\__,_|\\__,_|\\__,_|\\__, | ║"
-    echo "║                                                 |___/  ║"
-    echo "║                                                        ║"
-    echo "║            Docker Installation Script                  ║"
+    while IFS= read -r line; do
+        printf '║  %-52s  ║
+' "$line"
+    done <<'BANNER'
+ _                                ____          _
+| |      __ _  _   _   ___  _ __ |  _ \   __ _ | |
+| |     / _` || | | | / _ \| '__|| |_) | / _` || |
+| |___ | (_| || |_| ||  __/| |   |  __/ | (_| || |
+|_____| \__,_| \__, | \___||_|   |_|     \__,_||_|
+               |___/
+
+             Docker Installation Script
+BANNER
     echo "║                                                        ║"
     echo "╚════════════════════════════════════════════════════════╝"
     echo -e "${NC}"
@@ -128,15 +146,18 @@ prompt_yes_no() {
 }
 
 show_help() {
-    echo "BamBuddy Docker Installation Script"
+    echo "LayerPal Docker Installation Script"
     echo ""
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  --path PATH        Installation directory (default: /opt/bambuddy)"
+    echo "  --path PATH        Installation directory (default: /opt/layerpal)"
     echo "  --port PORT        Port to expose (default: 8000)"
     echo "  --tz TIMEZONE      Timezone (default: system timezone or UTC)"
     echo "  --build            Build from source instead of using pre-built image"
+    echo "  --bambuddy MODE    Existing Bambuddy data: copy (default), move or skip"
+    echo "                     (or set LAYERPAL_BAMBUDDY=copy|move|skip)"
+    echo "  --bambuddy-data SRC  Bambuddy data to import: Docker volume or host directory"
     echo "  --yes, -y          Non-interactive mode, accept defaults"
     echo "  --redirect-990     (Deprecated, no longer needed)"
     echo "  --help, -h         Show this help message"
@@ -146,7 +167,7 @@ show_help() {
     echo "    ./docker-install.sh"
     echo ""
     echo "  Unattended installation with custom settings:"
-    echo "    ./docker-install.sh --path /srv/bambuddy --port 3000 --tz America/New_York --yes"
+    echo "    ./docker-install.sh --path /srv/layerpal --port 3000 --tz America/New_York --yes"
     echo ""
     echo "  Build from source:"
     echo "    ./docker-install.sh --build --yes"
@@ -250,7 +271,7 @@ create_install_dir() {
     log_info "Creating installation directory..."
 
     if ! mkdir -p "$INSTALL_PATH" 2>/dev/null; then
-        # The default `/opt/bambuddy` (and any other root-owned parent) needs
+        # The default `/opt/layerpal` (and any other root-owned parent) needs
         # elevation. Try without sudo first so user-supplied custom paths
         # under $HOME / /srv / etc. don't drag in an unnecessary password
         # prompt. On the fallback path, chown the result to the invoking
@@ -275,12 +296,12 @@ download_compose_file() {
             git fetch origin
             git reset --hard origin/main
         else
-            git clone https://github.com/maziggy/bambuddy.git .
+            git clone https://github.com/pcamp96/layerpal.git .
         fi
     else
         # Just download the compose file
         curl -fsSL -o docker-compose.yml \
-            https://raw.githubusercontent.com/maziggy/bambuddy/main/docker-compose.yml
+            https://raw.githubusercontent.com/pcamp96/layerpal/main/docker-compose.yml
     fi
 
     log_success "docker-compose.yml ready"
@@ -290,10 +311,10 @@ create_env_file() {
     log_info "Creating environment configuration..."
 
     cat > .env << EOF
-# BamBuddy Docker Configuration
+# LayerPal Docker Configuration
 # Generated by docker-install.sh on $(date)
 
-# Port BamBuddy runs on
+# Port LayerPal runs on
 PORT=$PORT
 
 # Timezone
@@ -323,14 +344,20 @@ customize_compose() {
     fi
 }
 
-start_container() {
-    log_info "Starting BamBuddy..."
+create_container() {
+    log_info "Creating the LayerPal container..."
 
     if [[ "$BUILD_FROM_SOURCE" == "true" ]]; then
-        $DOCKER_CMD up -d --build
+        $DOCKER_CMD up --no-start --build
     else
-        $DOCKER_CMD up -d
+        $DOCKER_CMD up --no-start
     fi
+}
+
+start_container() {
+    log_info "Starting LayerPal..."
+
+    $DOCKER_CMD up -d
 
     # Wait for container to start
     log_info "Waiting for container to start..."
@@ -340,14 +367,14 @@ start_container() {
     while [[ $attempt -lt $max_attempts ]]; do
         # Check if container is running (Up)
         if $DOCKER_CMD ps | grep -q "Up"; then
-            log_success "BamBuddy container is running"
+            log_success "LayerPal container is running"
             return 0
         fi
 
         # Check if container failed
         if $DOCKER_CMD ps -a | grep -q "Exited"; then
             log_error "Container failed to start"
-            log_info "Check logs with: $DOCKER_CMD logs bambuddy"
+            log_info "Check logs with: $DOCKER_CMD logs layerpal"
             return 1
         fi
 
@@ -356,6 +383,175 @@ start_container() {
     done
 
     log_warn "Container may still be starting. Check with: $DOCKER_CMD ps"
+}
+
+# -----------------------------------------------------------------------------
+# Moving from Bambuddy
+# -----------------------------------------------------------------------------
+#
+# LayerPal installs next to Bambuddy, not over it. The Bambuddy data found
+# (a Docker container's /app/data, a bambuddy_data volume, or a native
+# install's data directory) is copied into LayerPal's data volume after the
+# Bambuddy container or service is stopped: both use port 8000. LayerPal data
+# that already exists is never overwritten, and Bambuddy stays installed.
+
+# Small image used to copy between volumes; the LayerPal image may not exist yet.
+HELPER_IMAGE="busybox:stable"
+# LayerPal's data volume, as named in docker-compose.yml
+NEW_DATA_VOLUME="layerpal_data"
+
+# Prints "volume NAME" or "bind PATH" for a container's /app/data mount.
+container_data_mount() {
+    docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Type}} {{if eq .Type "volume"}}{{.Name}}{{else}}{{.Source}}{{end}}{{end}}{{end}}' "$1" 2>/dev/null || true
+}
+
+# True when the volume name or host path holds the app database. LayerPal
+# keeps Bambuddy's file name, bambuddy.db.
+source_has_database() {
+    docker run --rm -v "$1:/from:ro" "$HELPER_IMAGE" test -f /from/bambuddy.db >/dev/null 2>&1
+}
+
+detect_bambuddy() {
+    local mount="" c=""
+
+    # A Bambuddy container, by its compose name or its image
+    if docker inspect bambuddy >/dev/null 2>&1; then
+        BAMBUDDY_CONTAINER="bambuddy"
+    else
+        BAMBUDDY_CONTAINER=$(docker ps -a --format '{{.Names}}' --filter ancestor=ghcr.io/maziggy/bambuddy 2>/dev/null | head -n 1) || true
+    fi
+    if [[ -n "$BAMBUDDY_CONTAINER" ]]; then
+        mount=$(container_data_mount "$BAMBUDDY_CONTAINER")
+    fi
+
+    # A native Bambuddy service on this host
+    if [[ "$OS_TYPE" == "linux" ]] && command -v systemctl &>/dev/null && systemctl cat bambuddy.service &>/dev/null; then
+        BAMBUDDY_SERVICE_FOUND="true"
+    fi
+
+    if [[ -n "$BAMBUDDY_SOURCE" ]]; then
+        : # --bambuddy-data given
+    elif [[ -n "$mount" ]]; then
+        BAMBUDDY_SOURCE="${mount#* }"
+    else
+        # A volume left by Bambuddy's compose file (bambuddy_data, or
+        # <project>_bambuddy_data), then a native install's data directory
+        c=$(docker volume ls -q 2>/dev/null | grep -E '(^|_)bambuddy_data$' | head -n 1) || true
+        if [[ -n "$c" ]]; then
+            BAMBUDDY_SOURCE="$c"
+        elif [[ -f /opt/bambuddy/data/bambuddy.db ]] || sudo -n test -f /opt/bambuddy/data/bambuddy.db 2>/dev/null; then
+            BAMBUDDY_SOURCE="/opt/bambuddy/data"
+        fi
+    fi
+
+    if [[ -n "$BAMBUDDY_SOURCE" ]] && ! source_has_database "$BAMBUDDY_SOURCE"; then
+        BAMBUDDY_SOURCE=""
+    fi
+    return 0
+}
+
+choose_bambuddy_import() {
+    log_info "Looking for an existing Bambuddy install..."
+    detect_bambuddy
+
+    # Checked only if the volume exists: `docker run -v` would create it.
+    if [[ -n "$BAMBUDDY_SOURCE" ]] && docker volume inspect "$NEW_DATA_VOLUME" >/dev/null 2>&1         && source_has_database "$NEW_DATA_VOLUME"; then
+        log_info "Found Bambuddy data in $BAMBUDDY_SOURCE"
+        log_warn "LayerPal already has a database in the $NEW_DATA_VOLUME volume. It is kept, and Bambuddy's data is not copied over it."
+        BAMBUDDY_IMPORT="skip"
+    elif [[ -n "$BAMBUDDY_SOURCE" ]]; then
+        log_info "Found Bambuddy data in $BAMBUDDY_SOURCE"
+        if [[ -z "$BAMBUDDY_IMPORT" ]] && [[ "$NON_INTERACTIVE" == "true" ]]; then
+            BAMBUDDY_IMPORT="copy"
+        elif [[ -z "$BAMBUDDY_IMPORT" ]]; then
+            local choice=""
+            echo "LayerPal can bring across your logins, printers, archive, spools and settings."
+            echo "  1) Copy it. Bambuddy keeps its own copy, so you can go back."
+            echo "  2) Move it. Bambuddy is left with no data."
+            echo "  3) Skip it. LayerPal starts empty."
+            prompt "Choice" "1" choice
+            case "$choice" in
+                2|move) BAMBUDDY_IMPORT="move" ;;
+                3|skip) BAMBUDDY_IMPORT="skip" ;;
+                *)      BAMBUDDY_IMPORT="copy" ;;
+            esac
+        fi
+    else
+        if [[ "$BAMBUDDY_IMPORT" == "copy" ]] || [[ "$BAMBUDDY_IMPORT" == "move" ]]; then
+            log_warn "No Bambuddy data found to $BAMBUDDY_IMPORT (looked for bambuddy.db). LayerPal starts empty."
+        fi
+        BAMBUDDY_IMPORT="skip"
+    fi
+
+    # Both listen on port 8000, and a copy or move needs Bambuddy stopped so
+    # its database is not copied half written. Only a skip may keep it running.
+    if [[ -n "$BAMBUDDY_CONTAINER" || "$BAMBUDDY_SERVICE_FOUND" == "true" ]] && [[ "$BAMBUDDY_IMPORT" == "skip" ]]; then
+        if ! prompt_yes_no "Stop Bambuddy and keep it from starting again? Both use port 8000" "y"; then
+            STOP_BAMBUDDY="false"
+        fi
+    fi
+}
+
+stop_bambuddy() {
+    if [[ -n "$BAMBUDDY_CONTAINER" ]]; then
+        log_info "Stopping the $BAMBUDDY_CONTAINER container and turning off its restart policy..."
+        docker stop "$BAMBUDDY_CONTAINER" >/dev/null 2>&1 || true
+        docker update --restart=no "$BAMBUDDY_CONTAINER" >/dev/null 2>&1 || true
+        log_success "Bambuddy stopped. It is still there; to go back: docker update --restart=unless-stopped $BAMBUDDY_CONTAINER && docker start $BAMBUDDY_CONTAINER"
+    fi
+    if [[ "$BAMBUDDY_SERVICE_FOUND" == "true" ]]; then
+        log_info "Stopping and disabling the native Bambuddy service..."
+        sudo systemctl stop bambuddy.service 2>/dev/null || true
+        sudo systemctl disable bambuddy.service 2>/dev/null || true
+        log_success "Bambuddy stopped. It is still installed; to go back: sudo systemctl enable --now bambuddy"
+    fi
+}
+
+# Runs after `up --no-start`, so LayerPal's container and data volume exist
+# but LayerPal has not started and written a fresh database yet.
+import_bambuddy() {
+    if [[ "$STOP_BAMBUDDY" == "true" ]]; then
+        stop_bambuddy
+    fi
+
+    case "$BAMBUDDY_IMPORT" in
+        copy|move) ;;
+        *) return 0 ;;
+    esac
+    [[ -n "$BAMBUDDY_SOURCE" ]] || return 0
+
+    # Copy into whatever the LayerPal container mounts at /app/data, so a
+    # compose file edited to use a host folder works too.
+    local target rc=0
+    target=$(container_data_mount layerpal)
+    target="${target#* }"
+    if [[ -z "$target" ]]; then
+        log_warn "Could not find the LayerPal container's data volume; Bambuddy's data was not imported."
+        return 0
+    fi
+
+    log_info "Bringing Bambuddy data from $BAMBUDDY_SOURCE into $target ($BAMBUDDY_IMPORT)..."
+    # Exit 3: LayerPal data already there, never overwritten. A failed copy
+    # removes the half-copied database so it can't pass for real data later.
+    # shellcheck disable=SC2016  # $1 belongs to the inner shell
+    local from_mode="ro"
+    [[ "$BAMBUDDY_IMPORT" == "move" ]] && from_mode="rw"
+    docker run --rm -v "$BAMBUDDY_SOURCE:/from:$from_mode" -v "$target:/to" "$HELPER_IMAGE" sh -c '
+        [ -e /to/bambuddy.db ] && exit 3
+        cp -a /from/. /to/ || { rm -f /to/bambuddy.db /to/bambuddy.db-wal /to/bambuddy.db-shm; exit 1; }
+        if [ "$1" = move ]; then
+            rm -rf /from/* /from/.[!.]* /from/..?* 2>/dev/null || true
+        fi
+    ' sh "$BAMBUDDY_IMPORT" || rc=$?
+
+    case "$rc" in
+        0) log_success "Bambuddy data imported" ;;
+        3) log_warn "LayerPal already has a database in $target; Bambuddy's data was not copied over it." ;;
+        *)
+            log_error "Copying Bambuddy's data failed (is the disk full?). Bambuddy's data is untouched."
+            exit 1
+            ;;
+    esac
 }
 
 # -----------------------------------------------------------------------------
@@ -381,6 +577,14 @@ parse_args() {
                 BUILD_FROM_SOURCE="true"
                 shift
                 ;;
+            --bambuddy)
+                BAMBUDDY_IMPORT="$2"
+                shift 2
+                ;;
+            --bambuddy-data)
+                BAMBUDDY_SOURCE="$2"
+                shift 2
+                ;;
             --yes|-y)
                 NON_INTERACTIVE="true"
                 shift
@@ -398,6 +602,14 @@ parse_args() {
                 ;;
         esac
     done
+
+    case "$BAMBUDDY_IMPORT" in
+        ""|copy|move|skip) ;;
+        *)
+            log_error "--bambuddy must be copy, move or skip (got '$BAMBUDDY_IMPORT')"
+            exit 1
+            ;;
+    esac
 }
 
 check_sudo() {
@@ -445,6 +657,10 @@ gather_config() {
         fi
     fi
 
+    # An existing Bambuddy install: import its data, stop it
+    echo ""
+    choose_bambuddy_import
+
     # Confirm
     echo ""
     echo -e "${BOLD}Installation Summary${NC}"
@@ -454,6 +670,12 @@ gather_config() {
     echo -e "  Timezone:      ${GREEN}$TIMEZONE${NC}"
     echo -e "  Build source:  ${GREEN}$BUILD_FROM_SOURCE${NC}"
     echo -e "  Redirect 990:  ${GREEN}$REDIRECT_990${NC}"
+    if [[ -n "$BAMBUDDY_SOURCE" ]] && [[ "$BAMBUDDY_IMPORT" != "skip" ]]; then
+        echo -e "  Bambuddy data: ${GREEN}$BAMBUDDY_IMPORT${NC} from $BAMBUDDY_SOURCE"
+    fi
+    if [[ -n "$BAMBUDDY_CONTAINER" || "$BAMBUDDY_SERVICE_FOUND" == "true" ]] && [[ "$STOP_BAMBUDDY" == "true" ]]; then
+        echo -e "  Bambuddy:      ${YELLOW}will be stopped and kept from restarting${NC}"
+    fi
     echo ""
 
     if ! prompt_yes_no "Proceed with installation?" "y"; then
@@ -514,6 +736,8 @@ main() {
     download_compose_file
     create_env_file
     customize_compose
+    create_container
+    import_bambuddy
     start_container
     configure_iptables_redirect
 
@@ -527,26 +751,27 @@ main() {
     echo ""
     local ip_addr
     ip_addr=$(hostname -I 2>/dev/null | awk '{print $1}') || ip_addr="<your-ip>"
-    echo -e "  ${BOLD}Access BamBuddy:${NC}  ${CYAN}http://localhost:$PORT${NC}"
+    echo -e "  ${BOLD}Access LayerPal:${NC}  ${CYAN}http://localhost:$PORT${NC}"
     echo -e "                    ${CYAN}http://$ip_addr:$PORT${NC} (from other devices)"
     echo ""
     echo -e "  ${BOLD}Manage container:${NC}"
     echo -e "    Status:  cd $INSTALL_PATH && $DOCKER_CMD ps"
-    echo -e "    Logs:    cd $INSTALL_PATH && $DOCKER_CMD logs -f bambuddy"
+    echo -e "    Logs:    cd $INSTALL_PATH && $DOCKER_CMD logs -f layerpal"
     echo -e "    Stop:    cd $INSTALL_PATH && $DOCKER_CMD down"
     echo -e "    Start:   cd $INSTALL_PATH && $DOCKER_CMD up -d"
     echo -e "    Restart: cd $INSTALL_PATH && $DOCKER_CMD restart"
     echo ""
-    echo -e "  ${BOLD}Update BamBuddy:${NC}"
+    echo -e "  ${BOLD}Update LayerPal:${NC}"
     if [[ "$BUILD_FROM_SOURCE" == "true" ]]; then
         echo -e "    cd $INSTALL_PATH && git pull && $DOCKER_CMD up -d --build"
     else
         echo -e "    cd $INSTALL_PATH && $DOCKER_CMD pull && $DOCKER_CMD up -d"
     fi
     echo ""
-    echo -e "  ${BOLD}Data location:${NC}  Docker volumes (bambuddy_data, bambuddy_logs)"
+    echo -e "  ${BOLD}Data location:${NC}  Docker volumes (layerpal_data, layerpal_logs)"
     echo ""
-    echo -e "  ${BOLD}Documentation:${NC}  ${CYAN}https://wiki.bambuddy.cool${NC}"
+    echo -e "  ${BOLD}Documentation:${NC}  ${CYAN}https://github.com/pcamp96/layerpal${NC}"
+    echo -e "                   Features inherited from Bambuddy: ${CYAN}https://wiki.bambuddy.cool${NC}"
     echo ""
 
     # Warn about iptables persistence

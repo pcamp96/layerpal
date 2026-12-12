@@ -18,6 +18,11 @@ RUN npm run build
 # Production image
 FROM python:3.13-slim-trixie
 
+LABEL org.opencontainers.image.title="LayerPal" \
+      org.opencontainers.image.description="Self-hosted 3D printer farm manager, built on Bambuddy" \
+      org.opencontainers.image.source="https://github.com/pcamp96/layerpal" \
+      org.opencontainers.image.licenses="AGPL-3.0"
+
 WORKDIR /app
 
 # Install system dependencies
@@ -34,7 +39,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install the Tailscale CLI only (no tailscaled — the daemon runs on the host).
-# Bambuddy calls `tailscale status` / `tailscale cert` via the host's socket,
+# LayerPal calls `tailscale status` / `tailscale cert` via the host's socket,
 # which the user mounts in via docker-compose when they want to enable the
 # Tailscale integration for virtual printers. Without the socket mount, the
 # binary is harmless — the code logs a hint and falls back to self-signed.
@@ -69,7 +74,7 @@ COPY backend/ ./backend/
 # flow reads at runtime via detect_current_branch() in spoolbuddy_ssh.py.
 # Without this, the production image has no git metadata at all and would
 # always pull `main` on the remote device regardless of which branch
-# Bambuddy itself was built from.
+# LayerPal itself was built from.
 COPY .git/HEAD ./.git/HEAD
 
 # Copy built frontend from builder stage
@@ -106,7 +111,7 @@ ENV LOG_DIR=/app/logs
 ENV PORT=8000
 # glibc gives each thread that allocates its own 64 MB arena (up to 8 per
 # CPU) and rarely returns freed memory from them, so a long-running
-# Bambuddy grew by tens of MiB a day (#3834). Two arenas keep it flat.
+# LayerPal grew by tens of MiB a day (#3834). Two arenas keep it flat.
 ENV MALLOC_ARENA_MAX=2
 # Provide a local username + home for tools that call getpass.getuser() /
 # os.path.expanduser() under arbitrary PUIDs. With `user: "1001:1001"` the
@@ -117,8 +122,8 @@ ENV MALLOC_ARENA_MAX=2
 # makes getpass.getuser() resolve via env vars instead of the passwd db;
 # HOME=/app gives a writable home that is guaranteed to exist.
 ENV HOME=/app
-ENV USER=bambuddy
-ENV LOGNAME=bambuddy
+ENV USER=layerpal
+ENV LOGNAME=layerpal
 
 # Matplotlib (imported lazily by the STL thumbnail generator) tries to create
 # its font/style cache at $HOME/.config/matplotlib on first import. /app is

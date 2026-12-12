@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-INSTALL_DIR="${INSTALL_DIR:-/opt/bambuddy}"
-SERVICE_NAME="${SERVICE_NAME:-bambuddy}"
+INSTALL_DIR="${INSTALL_DIR:-/opt/layerpal}"
+SERVICE_NAME="${SERVICE_NAME:-layerpal}"
 BRANCH="${BRANCH:-}"
 VENV_PIP="${VENV_PIP:-$INSTALL_DIR/venv/bin/pip}"
 FRONTEND_DIR="${FRONTEND_DIR:-$INSTALL_DIR/frontend}"
 BACKUP_DIR="${BACKUP_DIR:-$INSTALL_DIR/backups}"
-BAMBUDDY_API_URL="${BAMBUDDY_API_URL:-http://127.0.0.1:8000/api/v1}"
-BAMBUDDY_API_KEY="${BAMBUDDY_API_KEY:-}"
+# LAYERPAL_API_URL / LAYERPAL_API_KEY; the old BAMBUDDY_API_* names still work.
+LAYERPAL_API_URL="${LAYERPAL_API_URL:-${BAMBUDDY_API_URL:-http://127.0.0.1:8000/api/v1}}"
+LAYERPAL_API_KEY="${LAYERPAL_API_KEY:-${BAMBUDDY_API_KEY:-}}"
 BACKUP_MODE="${BACKUP_MODE:-auto}" # auto|require|skip
 BACKUP_KEEP_COUNT=5
 FORCE="${FORCE:-0}"
@@ -18,15 +19,15 @@ CODE_UPDATED=0
 old_commit=""
 
 log() {
-  printf '[bambuddy-update] %s\n' "$*"
+  printf '[layerpal-update] %s\n' "$*"
 }
 
 warn() {
-  printf '[bambuddy-update] WARNING: %s\n' "$*" >&2
+  printf '[layerpal-update] WARNING: %s\n' "$*" >&2
 }
 
 die() {
-  printf '[bambuddy-update] ERROR: %s\n' "$*" >&2
+  printf '[layerpal-update] ERROR: %s\n' "$*" >&2
   exit 1
 }
 
@@ -43,7 +44,7 @@ warn_old_node() {
   major="${version%%.*}"
   minor="$(echo "$version" | cut -d. -f2)"
   if [ -n "$major" ] && { [ "$major" -lt 22 ] || { [ "$major" -eq 22 ] && [ "${minor:-0}" -lt 12 ]; }; }; then
-    warn "Node.js v$version is older than 22.12, which Bambuddy now needs (Node 20 is out of support); install Node.js 22 from https://nodejs.org/. The build continues for now."
+    warn "Node.js v$version is older than 22.12, which LayerPal now needs (Node 20 is out of support); install Node.js 22 from https://nodejs.org/. The build continues for now."
   fi
 }
 
@@ -53,7 +54,7 @@ cleanup_old_backups() {
 
   [ "$max_count" -gt 0 ] || return 0
 
-  mapfile -t backup_files < <(ls -1t "$BACKUP_DIR"/bambuddy-backup-*.zip 2>/dev/null || true)
+  mapfile -t backup_files < <(ls -1t "$BACKUP_DIR"/layerpal-backup-*.zip 2>/dev/null || true)
   if [ "${#backup_files[@]}" -le "$max_count" ]; then
     return 0
   fi
@@ -142,7 +143,7 @@ repair_loop_flag() {
   fi
 
   log "Added the missing '--loop asyncio' flag to $fragment (was written before #1896; backup at $backup)"
-  log "Without it Bambuddy runs on uvloop, which breaks RTSP cameras (#3001) and can truncate Virtual Printer FTP uploads (#1896)."
+  log "Without it LayerPal runs on uvloop, which breaks RTSP cameras (#3001) and can truncate Virtual Printer FTP uploads (#1896)."
   systemctl daemon-reload || warn "systemctl daemon-reload failed; the new flag applies after the next reload."
 }
 
@@ -182,15 +183,15 @@ create_backup() {
 
   mkdir -p "$BACKUP_DIR"
   ts="$(date +%Y%m%d-%H%M%S)"
-  backup_file="$BACKUP_DIR/bambuddy-backup-$ts.zip"
+  backup_file="$BACKUP_DIR/layerpal-backup-$ts.zip"
 
-  [ -n "$BAMBUDDY_API_KEY" ] && auth_args=(-H "X-API-Key: $BAMBUDDY_API_KEY")
+  [ -n "$LAYERPAL_API_KEY" ] && auth_args=(-H "X-API-Key: $LAYERPAL_API_KEY")
 
   log "Creating built-in backup via API: $backup_file"
   if curl --silent --show-error --fail --location \
     --connect-timeout 5 --max-time 900 \
     "${auth_args[@]}" \
-    "$BAMBUDDY_API_URL/settings/backup" \
+    "$LAYERPAL_API_URL/settings/backup" \
     --output "$backup_file"; then
     log "Backup created successfully"
     cleanup_old_backups "$BACKUP_KEEP_COUNT"
@@ -215,33 +216,57 @@ require_cmd git
 require_cmd systemctl
 require_cmd curl
 
+# The SpoolBuddy installer's "full" mode puts LayerPal in /opt/bambuddy, where
+# its remote updates expect it. That checkout points at LayerPal: use it.
+if [ ! -d "$INSTALL_DIR" ] && grep -qi 'layerpal' /opt/bambuddy/.git/config 2>/dev/null; then
+  INSTALL_DIR=/opt/bambuddy
+  VENV_PIP="$INSTALL_DIR/venv/bin/pip"
+  FRONTEND_DIR="$INSTALL_DIR/frontend"
+  BACKUP_DIR="$INSTALL_DIR/backups"
+  log "Updating the LayerPal install in $INSTALL_DIR"
+fi
+if [ ! -d "$INSTALL_DIR" ] && [ -d "/opt/bambuddy" ]; then
+  die "No LayerPal install in $INSTALL_DIR, but there is a Bambuddy install in /opt/bambuddy. To move it to LayerPal, run install.sh: it installs LayerPal next to it and copies your data. See https://github.com/pcamp96/layerpal/blob/main/install/README.md"
+fi
 [ -d "$INSTALL_DIR" ] || die "Install directory not found: $INSTALL_DIR"
 cd "$INSTALL_DIR"
 if [ ! -d .git ]; then
   cat >&2 <<EOF
-[bambuddy-update] ERROR: No .git directory found in $INSTALL_DIR.
+[layerpal-update] ERROR: No .git directory found in $INSTALL_DIR.
 
 This update script requires a git-based install. If you installed by
 downloading a ZIP or tarball from GitHub, reinstall from scratch:
 
   1. Back up your data:
        sudo systemctl stop $SERVICE_NAME
-       sudo tar czf ~/bambuddy-backup.tgz -C $INSTALL_DIR \\
+       sudo tar czf ~/layerpal-backup.tgz -C $INSTALL_DIR \\
          data bambuddy.db bambuddy.db-shm bambuddy.db-wal \\
          virtual_printer archive projects icons .env 2>/dev/null || true
 
   2. Remove the old install and reinstall via install.sh:
        sudo rm -rf $INSTALL_DIR
-       curl -fsSL https://raw.githubusercontent.com/maziggy/bambuddy/main/install/install.sh \\
+       curl -fsSL https://raw.githubusercontent.com/pcamp96/layerpal/main/install/install.sh \\
          -o /tmp/install.sh && sudo bash /tmp/install.sh --path $INSTALL_DIR
 
   3. Restore your data:
        sudo systemctl stop $SERVICE_NAME
-       sudo tar xzf ~/bambuddy-backup.tgz -C $INSTALL_DIR
+       sudo tar xzf ~/layerpal-backup.tgz -C $INSTALL_DIR
        sudo systemctl start $SERVICE_NAME
 EOF
   exit 1
 fi
+
+# A Bambuddy install is not turned into LayerPal in place: its service, user
+# and paths would keep Bambuddy's names. install.sh sets LayerPal up next to
+# it instead, copies the data across and stops Bambuddy. Read from the file:
+# git itself may refuse a repository owned by the service user.
+origin_url="$(sed -n '/^\[remote "origin"\]/,/^\[/s/^[[:space:]]*url[[:space:]]*=[[:space:]]*//p' .git/config 2>/dev/null | head -n 1 || true)"
+case "$origin_url" in
+  *[Ll]ayer[Pp]al*) ;;
+  *)
+    die "$INSTALL_DIR is a checkout of ${origin_url:-an unknown repository}, not LayerPal, so this script will not pull LayerPal into it. To move from Bambuddy to LayerPal, run install.sh instead: it installs LayerPal in its own directory, copies your Bambuddy data and stops Bambuddy. See https://github.com/pcamp96/layerpal/blob/main/install/README.md"
+    ;;
+esac
 
 if [ -z "$BRANCH" ]; then
   BRANCH="$(git rev-parse --abbrev-ref HEAD)"
@@ -263,14 +288,14 @@ log "Current commit: ${old_commit:-unknown}"
 log "Remote commit: ${remote_commit:-unknown}"
 
 if git diff --quiet HEAD "origin/$BRANCH"; then
-  log "You are already running the latest version of Bambuddy."
+  log "You are already running the latest version of LayerPal."
   read -r -p "Do you want to run the update process anyway? [y/N]: " run_anyway
   case "${run_anyway:-}" in
     y|Y|yes|YES) ;;
     *) exit 0 ;;
   esac
 else
-  read -r -p "An update for Bambuddy is available. Install now? [y/N]: " install_now
+  read -r -p "An update for LayerPal is available. Install now? [y/N]: " install_now
   case "${install_now:-}" in
     y|Y|yes|YES) ;;
     *) exit 0 ;;
@@ -295,7 +320,7 @@ create_backup
 # since then anyway; say so before stopping anything rather than half-update it.
 VENV_PY="$(dirname "$VENV_PIP")/python"
 if [ -x "$VENV_PY" ] && ! "$VENV_PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
-  die "Bambuddy needs Python 3.11 or newer, but this install's environment uses $("$VENV_PY" -c 'import platform; print(platform.python_version())'). Nothing has been changed. How to move it to Python 3.11: https://wiki.bambuddy.cool/reference/troubleshooting/#bambuddy-needs-python-311-or-newer"
+  die "LayerPal needs Python 3.11 or newer, but this install's environment uses $("$VENV_PY" -c 'import platform; print(platform.python_version())'). Nothing has been changed. How to move it to Python 3.11: https://wiki.bambuddy.cool/reference/troubleshooting/#bambuddy-needs-python-311-or-newer"
 fi
 
 log "Stopping service: $SERVICE_NAME"

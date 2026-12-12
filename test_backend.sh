@@ -63,7 +63,7 @@ echo "Skipping the PostgreSQL upgrade check: no release tags in this clone (git 
 else
 (
     cd .. || exit 1
-    name="bambuddy-pg-check-$$"
+    name="layerpal-pg-check-$$"
     port=$(venv/bin/python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])') || exit 1
     docker run -d --rm --name "$name" --tmpfs /var/lib/postgresql/data -e POSTGRES_PASSWORD=check \
         -p "127.0.0.1:$port:5432" postgres:16-alpine >/dev/null || exit 1
@@ -91,7 +91,7 @@ else
 fi
 
 # The SpoolBuddy daemon's tests. It runs on the Raspberry Pi, not in the
-# Bambuddy image; the tests stub its hardware libraries.
+# LayerPal image; the tests stub its hardware libraries.
 (cd ../spoolbuddy && ../venv/bin/python3 -m pytest tests/ -q) || exit 1
 
 # The same tests on PostgreSQL, in a throwaway container (--full only: about
@@ -102,7 +102,7 @@ elif ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
 echo "Skipping the tests on PostgreSQL: Docker is not available."
 else
 (
-    name="bambuddy-pg-tests-$$"
+    name="layerpal-pg-tests-$$"
     port=$(../venv/bin/python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])') || exit 1
     # One database pair per test worker, each with its own connection pool.
     docker run -d --rm --name "$name" --tmpfs /var/lib/postgresql/data -e POSTGRES_PASSWORD=tests \

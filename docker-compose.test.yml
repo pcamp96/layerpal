@@ -5,7 +5,7 @@ services:
       context: .
       dockerfile: Dockerfile.test
       target: backend-test
-    container_name: bambuddy-backend-test
+    container_name: layerpal-backend-test
     # Reaps orphaned processes: pytest would otherwise be PID 1 and leave the
     # children some tests kill as zombies that still answer kill(pid, 0).
     init: true
@@ -24,7 +24,7 @@ services:
       context: .
       dockerfile: Dockerfile.test
       target: frontend-test
-    container_name: bambuddy-frontend-test
+    container_name: layerpal-frontend-test
     volumes:
       - ./frontend/src:/app/frontend/src:ro
       - ./frontend/tests:/app/frontend/tests:ro
@@ -34,7 +34,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: bambuddy-integration-test
+    container_name: layerpal-integration-test
     ports:
       - "8001:8000"
     environment:
@@ -55,12 +55,12 @@ services:
       context: .
       dockerfile: Dockerfile.test
       target: backend-test
-    container_name: bambuddy-integration-runner
+    container_name: layerpal-integration-runner
     depends_on:
       integration:
         condition: service_healthy
     environment:
-      - BAMBUDDY_TEST_URL=http://integration:8000
+      - LAYERPAL_TEST_URL=http://integration:8000
       - TESTING=1
     # -v dropped + -n 30 so integration tests inherit the same noise /
     # parallelism profile as the backend-test image (see Dockerfile.test CMD).

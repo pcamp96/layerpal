@@ -5,11 +5,11 @@
 
 cd frontend || exit 1
 
-npm run typecheck > /tmp/bambuddy-typecheck.$$ 2>&1 &
+npm run typecheck > /tmp/layerpal-typecheck.$$ 2>&1 &
 typecheck_pid=$!
-npm run lint > /tmp/bambuddy-lint.$$ 2>&1 &
+npm run lint > /tmp/layerpal-lint.$$ 2>&1 &
 lint_pid=$!
-npm run check:knip > /tmp/bambuddy-knip.$$ 2>&1 &
+npm run check:knip > /tmp/layerpal-knip.$$ 2>&1 &
 knip_pid=$!
 
 wait $typecheck_pid
@@ -19,8 +19,8 @@ lint_rc=$?
 wait $knip_pid
 knip_rc=$?
 
-cat /tmp/bambuddy-typecheck.$$ /tmp/bambuddy-lint.$$ /tmp/bambuddy-knip.$$
-rm -f /tmp/bambuddy-typecheck.$$ /tmp/bambuddy-lint.$$ /tmp/bambuddy-knip.$$
+cat /tmp/layerpal-typecheck.$$ /tmp/layerpal-lint.$$ /tmp/layerpal-knip.$$
+rm -f /tmp/layerpal-typecheck.$$ /tmp/layerpal-lint.$$ /tmp/layerpal-knip.$$
 
 npm run test:run
 test_rc=$?

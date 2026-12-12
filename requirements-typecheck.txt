@@ -1,5 +1,5 @@
 # Input for requirements-typecheck.lock, the pinned environment the backend
-# type check (basedpyright) runs in. Not for running Bambuddy.
+# type check (basedpyright) runs in. Not for running LayerPal.
 #
 # requirements.txt only sets lower bounds, so a fresh install picks up whatever
 # is newest, and library typings (SQLAlchemy above all) change what the checker

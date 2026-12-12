@@ -1,10 +1,10 @@
 # Slicer-API sidecar (optional)
 
 Self-contained Docker Compose stack that runs HTTP wrappers around the
-OrcaSlicer and/or Bambu Studio CLI. Bambuddy's **Slice** action calls
+OrcaSlicer and/or Bambu Studio CLI. LayerPal's **Slice** action calls
 these to slice models server-side, no desktop slicer required.
 
-This folder is **optional**. Bambuddy works without it — Slice falls back
+This folder is **optional**. LayerPal works without it — Slice falls back
 to opening the model in the user's local desktop slicer via URI scheme.
 Enable the API path by:
 
@@ -35,8 +35,8 @@ works on QNAP / Synology / Container Station out of the box.
 Both images are `linux/amd64` only. OrcaSlicer's ARM64 build is on hold
 pending an upstream extraction fix; BambuStudio doesn't publish ARM64
 at all. For ARM64 hosts (Raspberry Pi 4/5, Apple Silicon Linux), run
-the sidecar on a separate x86_64 box and point Bambuddy at it via the
-**Sidecar URL** field — the sidecar doesn't need to live next to Bambuddy.
+the sidecar on a separate x86_64 box and point LayerPal at it via the
+**Sidecar URL** field — the sidecar doesn't need to live next to LayerPal.
 
 If a separate x86_64 box isn't an option, the amd64 images can be run on
 an ARM64 host under emulation — experimental, roughly 3-6x slower than
@@ -47,20 +47,20 @@ native, and a stopgap until native ARM64 images ship. See
 
 | Service | Default host port | Why this port |
 |---|---|---|
-| `orca-slicer-api` | **3003** | Bambuddy's virtual-printer feature reserves 3000 and 3002 |
+| `orca-slicer-api` | **3003** | LayerPal's virtual-printer feature reserves 3000 and 3002 |
 | `bambu-studio-api` | **3001** | First free port in that range |
 
 Override via `ORCA_API_PORT` / `BAMBU_API_PORT` in `.env`.
 
 The ports are published on all interfaces by default. The sidecars have no
-login, so anyone who can reach the ports can use them. If Bambuddy runs on
+login, so anyone who can reach the ports can use them. If LayerPal runs on
 the same host with `network_mode: host` (its default compose file), set
 `SIDECAR_BIND=127.0.0.1` in `.env` so only this host can reach them. Leave it
-unset when Bambuddy runs in bridge mode or on another host.
+unset when LayerPal runs in bridge mode or on another host.
 
-## Bambuddy wiring
+## LayerPal wiring
 
-In the Bambuddy UI: **Settings → Slicer**:
+In the LayerPal UI: **Settings → Slicer**:
 
 - **Preferred Slicer**: pick OrcaSlicer or Bambu Studio.
 - **Use Slicer API**: turn on.
@@ -70,12 +70,12 @@ In the Bambuddy UI: **Settings → Slicer**:
   - Bambu Studio: `http://localhost:3001`
 
 Leaving the URL field blank uses the `SLICER_API_URL` /
-`BAMBU_STUDIO_API_URL` environment defaults from Bambuddy's config.
+`BAMBU_STUDIO_API_URL` environment defaults from LayerPal's config.
 
 ## Where the images live
 
-Pre-built images are published to two registries on every Bambuddy
-stable release:
+LayerPal uses the sidecar images that Bambuddy's maintainer publishes to
+two registries on every Bambuddy stable release:
 
 - `ghcr.io/maziggy/orca-slicer-api:latest` / `docker.io/maziggy/orca-slicer-api:latest`
 - `ghcr.io/maziggy/bambu-studio-api:latest` / `docker.io/maziggy/bambu-studio-api:latest`
@@ -169,7 +169,7 @@ exist you would silently switch between them and back.
 
 ## Troubleshooting
 
-- **`address already in use` on port 3000 or 3002** — Bambuddy's
+- **`address already in use` on port 3000 or 3002** — LayerPal's
   virtual-printer feature owns those. Don't change `ORCA_API_PORT` to
   3000 or 3002.
 - **`/health` reports `version: "unknown"`** — cosmetic. The bundled
