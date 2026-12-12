@@ -257,10 +257,17 @@ jobs:
           # The release tags: older releases' code builds the databases to upgrade.
           fetch-depth: 0
 
-      # LayerPal's repository carries no release tags of its own; the releases
-      # this check upgrades from are Bambuddy's, so fetch them from upstream.
+      # The releases this check upgrades from are mostly Bambuddy's, so fetch
+      # its tags from upstream. They land in their own namespace first: LayerPal
+      # tags its own releases and dailies, and a Bambuddy tag of the same name
+      # (both have v1.4.1b1-daily.20261211) would make git refuse the fetch.
+      # A tag LayerPal already has keeps LayerPal's commit.
       - name: Fetch Bambuddy release tags
-        run: git fetch --no-recurse-submodules https://github.com/maziggy/bambuddy.git 'refs/tags/v*:refs/tags/v*'
+        run: |
+          git fetch --no-recurse-submodules https://github.com/maziggy/bambuddy.git 'refs/tags/v*:refs/upstream-tags/v*'
+          git for-each-ref --format='%(refname:strip=2)' refs/upstream-tags/ | while read -r tag; do
+            git rev-parse -q --verify "refs/tags/$tag" >/dev/null || git tag "$tag" "refs/upstream-tags/$tag"
+          done
 
       - name: Set up Python
         uses: actions/setup-python@v6
