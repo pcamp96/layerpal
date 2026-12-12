@@ -10,21 +10,18 @@ Fixes #
 ## Documentation
 
 <!--
-If this PR changes user-visible behavior, config keys, ports, CLI flags,
-URLs, or installation steps, link matching PRs in the docs repos below.
-Internal refactors, bug fixes with no observable change, and test-only
-changes are exempt — just check the "not required" box and say why.
-
-See CONTRIBUTING.md → Documentation Requirements for the full rules.
+If this PR changes user-visible behavior, config keys, ports, supported
+printers, URLs, or installation steps, update README.md, UPDATING.md or
+docs/ in this PR. See CONTRIBUTING.md > Documentation Requirements.
 -->
 
-**Companion docs PRs** (delete lines that don't apply):
-- Wiki: maziggy/bambuddy-wiki#___
-- Website: maziggy/bambuddy-website#___
+- [ ] Docs updated in this PR
+- [ ] No docs update required. Reason: ___
 
-**Pick one**:
-- [ ] Docs PR(s) linked above
-- [ ] No docs update required — reason: ___
+## Upstream
+
+- [ ] This change is LayerPal-only (other printer brands, LayerPal branding, installers, releases)
+- [ ] This change also applies to Bambuddy (consider sending it upstream too)
 
 ## Type of Change
 
@@ -55,7 +52,7 @@ See CONTRIBUTING.md → Documentation Requirements for the full rules.
 <!-- Describe how you tested your changes -->
 
 - [ ] I have tested this on my local machine
-- [ ] I have tested with my printer model: <!-- e.g., X1C, P1S, A1 -->
+- [ ] I have tested with my printer: <!-- brand and model, e.g. Bambu Lab P1S, FlashForge Creator 5 Pro -->
 
 ## Checklist
 

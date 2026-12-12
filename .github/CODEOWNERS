@@ -2,19 +2,19 @@
 # See: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
 
 # Default owner for everything
-* @maziggy
+* @pcamp96
 
 # Backend code
-/backend/ @maziggy
+/backend/ @pcamp96
 
 # Frontend code
-/frontend/ @maziggy
+/frontend/ @pcamp96
 
 # Infrastructure and deployment
-/Dockerfile* @maziggy
-/docker-compose*.yml @maziggy
-/.github/ @maziggy
+/Dockerfile* @pcamp96
+/docker-compose*.yml @pcamp96
+/.github/ @pcamp96
 
 # Documentation
-/*.md @maziggy
-/docs/ @maziggy
+/*.md @pcamp96
+/docs/ @pcamp96

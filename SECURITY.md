@@ -1,54 +1,41 @@
 # Security Policy
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-The Bambuddy team takes security seriously. We appreciate your efforts to responsibly disclose your findings.
+Please don't report security problems in public issues.
 
-### How to Report
+Report them privately through GitHub: open the [Security tab](https://github.com/pcamp96/layerpal/security) of the LayerPal repository and choose **Report a vulnerability**. Only the maintainer can see the report.
 
-**Please DO NOT report security vulnerabilities through public GitHub.**
+If the problem is also in Bambuddy (most of LayerPal's code comes from it), say so in the report so it can be raised with Bambuddy too.
 
-Instead, please report them via email to:
+### What to include
 
-**security@bambuddy.cool**
+- What the vulnerability is
+- Steps to reproduce it
+- The LayerPal version (Settings shows it) and how you installed it (Docker, Windows installer, native)
+- What an attacker could do with it
+- A suggested fix, if you have one
 
-### What to Include
+### What to expect
 
-Please include the following information in your report:
+LayerPal is maintained by one person, so there are no fixed response times. Reports are acknowledged as soon as they're read, and fixes for serious issues go out in a release as soon as they're ready. You'll be credited in the release notes unless you'd rather not be.
 
-- **Description** of the vulnerability
-- **Steps to reproduce** the issue
-- **Affected versions** of Bambuddy
-- **Potential impact** of the vulnerability
-- **Any suggested fixes** (if you have them)
+## Supported versions
 
-### What to Expect
-
-- **Acknowledgment**: We will acknowledge receipt of your report within 48 hours
-- **Assessment**: We will investigate and validate the issue within 7 days
-- **Updates**: We will keep you informed of our progress
-- **Resolution**: We aim to release a fix within 30 days for critical issues
-- **Credit**: We will credit you in our release notes (unless you prefer to remain anonymous)
-
-## Supported Versions
-
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.1.x   | :white_check_mark: |
-| 0.2.x   | :white_check_mark: |
+Only the latest release on each channel (stable, beta, daily) gets security fixes. Update before reporting if you can.
 
 ## Security Considerations
 
 ### Network Security
 
-Bambuddy communicates with your printers over your local network using:
+LayerPal talks to your printers over your local network:
 
-- **MQTT over TLS** (port 8883) - Encrypted printer communication
-- **FTPS** (port 990) - Encrypted file transfers
+- **Bambu Lab**: MQTT over TLS (port 8883) and FTPS (port 990), both encrypted
+- **FlashForge**: the printer's LAN HTTP API (port 8898) and camera stream (port 8080). These are plain HTTP, so keep FlashForge printers on a trusted network
 
 ### Recommendations
 
-1. **Run on trusted network**: Bambuddy should only be accessible on your local network
+1. **Run on trusted network**: LayerPal should only be accessible on your local network
 2. **Use reverse proxy**: If exposing to the internet, use a reverse proxy with HTTPS
 3. **Keep updated**: Always run the latest version for security patches
 4. **Secure API keys**: Treat API keys like passwords; don't share them publicly
@@ -59,7 +46,7 @@ Bambuddy communicates with your printers over your local network using:
 - API key authentication for external access
 - No default credentials
 - Local-only by default (no cloud dependency)
-- TLS encryption for printer communication
+- TLS encryption for Bambu Lab printer communication
 
 ## Scope
 
@@ -81,7 +68,9 @@ The following are **out of scope**:
 - Denial of service (DoS) attacks
 - Issues requiring physical access to the server
 
-## Bambuddy Security Stance
+## Security stance
+
+These rules come from Bambuddy, and LayerPal keeps them.
 
 The following rules apply to every PR that touches authentication,
 authorization, permission gating, secret handling, or any code that
@@ -161,7 +150,7 @@ tests catch *specific* regressions in the new code.
 
 ### 5. Path joins under a trusted parent use the safe-join helper
 
-Anywhere a Bambuddy code path joins a string from outside the function's
+Anywhere a code path joins a string from outside the function's
 scope (request body, query/path param, `UploadFile.filename`, ZIP
 `namelist()` entry, tarfile member, **printer FTP-listing entry**) under
 a trusted directory, the join must route through
@@ -177,7 +166,7 @@ same line. CI walks **both** `backend/app/api/routes/` and
 `backend/app/services/` and fails the build on any
 ``<dir-like> / <variable>`` join without either the helper or the
 marker. The services layer is in scope because it receives values from
-the routes verbatim and from external sources Bambuddy has no control
+the routes verbatim and from external sources LayerPal has no control
 over (the compromised-printer threat model: a malicious printer can
 serve crafted FTP-listing entries that flow straight into a path join).
 
@@ -198,4 +187,4 @@ must explain why.
 
 ---
 
-Thank you for helping keep Bambuddy and its users safe!
+Thank you for helping keep LayerPal and its users safe.

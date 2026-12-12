@@ -50,7 +50,7 @@ Everything Bambuddy offers, including:
 - **Library and projects**: your models and files in one place, with MakerWorld import.
 - **Maintenance, stats and multi-user access** with roles and permissions.
 
-Until LayerPal has its own docs, the [Bambuddy wiki](https://wiki.bambuddy.cool) covers every feature it inherited. On non-Bambu printers some features are limited; the table above says what each brand supports.
+LayerPal has no manual of its own yet. For features it inherited, read [Bambuddy's documentation](https://wiki.bambuddy.cool); LayerPal works the same way. On non-Bambu printers some features are limited; the table above says what each brand supports.
 
 ## Get started
 
@@ -62,7 +62,7 @@ LayerPal ships a Docker image and a signed Windows installer with every [release
 | Beta | Releases being tested, and every stable one | `beta` |
 | Daily | Built each night from `main` when it has changed | `daily` |
 
-Each release also has its own version tag, such as `1.3.3b1`.
+Each release also has its own version tag, such as `1.3.3b1`. A `main` tag tracks every push to `main` and is meant for testing. To update a running install, see [UPDATING.md](UPDATING.md).
 
 **Docker**
 
@@ -75,6 +75,15 @@ Or take [`docker-compose.yml`](docker-compose.yml), replace its `build:` section
 **Windows**
 
 Download `layerpal-windows-x64-setup.exe` from the [latest release](https://github.com/pcamp96/layerpal/releases/latest). It installs LayerPal as a Windows service on port 8000 and is signed by Campanale LLC.
+
+**Linux and macOS (native)**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/pcamp96/layerpal/main/install/install.sh -o install.sh
+chmod +x install.sh && ./install.sh
+```
+
+The script installs LayerPal to `/opt/layerpal` and runs it as the `layerpal` service (a launchd agent on macOS). If it finds a Bambuddy install, it offers to import its data. Run `./install.sh --help` for unattended options.
 
 **From source**
 
@@ -99,7 +108,7 @@ LayerPal reads Bambuddy's data as is: logins, printers, archive, spools and sett
 
 **Printer setup**
 
-- **Bambu Lab**: turn on LAN-only mode and Developer Mode on the printer. The [Bambuddy guide](https://wiki.bambuddy.cool) explains both.
+- **Bambu Lab**: turn on LAN-only mode and Developer Mode on the printer. [Bambuddy's documentation](https://wiki.bambuddy.cool) explains both; LayerPal works the same way.
 - **FlashForge Creator 5 Pro**: add it with its IP address, its serial number, and its LAN check code in the access code field. LayerPal talks to it over its LAN HTTP API on port 8898 and reads the camera on port 8080. See [docs/flashforge-local-api.md](docs/flashforge-local-api.md).
 - **Elegoo and others**: setup notes come with each driver as it lands.
 

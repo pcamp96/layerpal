@@ -1,33 +1,35 @@
-# Updating Bambuddy
+# Updating LayerPal
 
-> **0.2.3 note:** the in-app **Update** button is unreliable when upgrading from
-> older releases. Use the commands below instead — they cover every supported
-> install path and are safe to run repeatedly.
+Take a backup first: Settings > Backup > **Create Backup** downloads a ZIP with
+the database and all stateful folders. `update.sh` makes one for you; Docker and
+manual updates don't.
 
-Pick the section that matches how Bambuddy was installed.
+Database schema migrations run automatically on startup, whichever way you
+installed.
+
+Pick the section that matches how LayerPal was installed.
 
 ---
 
 ## Docker
 
 ```bash
-# 1. Make sure your compose file isn't pinned to an old version.
-#    The image line should read one of:
-#      image: ghcr.io/maziggy/bambuddy:latest
-#      image: ghcr.io/maziggy/bambuddy:0.2.3
-#    If it pins an older tag (e.g. :0.2.2.2), edit it first.
+# 1. Check your compose file. The image line should read one of:
+#      image: ghcr.io/pcamp96/layerpal:latest   (stable)
+#      image: ghcr.io/pcamp96/layerpal:beta     (beta)
+#      image: ghcr.io/pcamp96/layerpal:daily    (daily)
+#    If it pins a version tag such as :1.3.3b1, change the tag first.
 
 # 2. Pull and restart
 docker compose pull
 docker compose up -d
 ```
 
-**If your `docker-compose.yml` is older than 0.2.3,** also refresh it from the
-repo — recent releases added `cap_add: NET_BIND_SERVICE`, extra virtual-printer
-ports for bridge mode, and an optional Postgres block:
+If your `docker-compose.yml` is old, compare it with the current one, since
+releases sometimes add ports, capabilities or an optional Postgres block:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/maziggy/bambuddy/main/docker-compose.yml \
+curl -fsSL https://raw.githubusercontent.com/pcamp96/layerpal/main/docker-compose.yml \
   -o docker-compose.yml.new
 # Diff against yours, merge by hand, then:
 docker compose up -d
@@ -35,65 +37,71 @@ docker compose up -d
 
 ---
 
-## Native install (`install.sh` or manual `git clone`)
+## Windows installer
 
-Both paths produce a git working tree at the install directory, so the update
-is the same. Preferred:
-
-```bash
-sudo /opt/bambuddy/install/update.sh
-```
-
-`update.sh` stops the service, snapshots the database via the built-in backup
-API, fast-forwards to `origin/main`, installs Python deps, rebuilds the
-frontend, and restarts the service. It rolls back automatically if any step
-fails.
-
-### Manual equivalent
-
-If you'd rather run the steps yourself:
-
-```bash
-cd /opt/bambuddy
-sudo systemctl stop bambuddy
-sudo -u bambuddy git fetch origin
-sudo -u bambuddy git reset --hard origin/main
-sudo -u bambuddy venv/bin/pip install -r requirements.lock
-sudo systemctl start bambuddy
-```
-
-Replace `/opt/bambuddy` with your install path if different. Database schema
-migrations run automatically on startup — no Alembic step is required.
+Download the newest `layerpal-windows-x64-setup.exe` from
+[Releases](https://github.com/pcamp96/layerpal/releases/latest) and run it.
+It updates the installed copy in place and keeps your data.
 
 ---
 
-## Installed from a GitHub ZIP or tarball download
+## Native install (`install.sh` or `git clone`)
 
-These installs have no `.git` directory, so neither `update.sh` nor a plain
-`git pull` will work. Reinstall cleanly:
+Both leave a git working tree in the install folder, so they update the same
+way:
 
 ```bash
-# 1. Back up your stateful data
-sudo systemctl stop bambuddy
-sudo tar czf ~/bambuddy-backup.tgz -C /opt/bambuddy \
+sudo /opt/layerpal/install/update.sh
+```
+
+`update.sh` stops the service, backs up the database through the built-in
+backup API, fast-forwards to `origin/main`, installs Python dependencies,
+rebuilds the frontend and restarts the service. If any step fails, it rolls
+back. On macOS, run `install/update_macos.sh` instead.
+
+### Doing it by hand
+
+```bash
+cd /opt/layerpal
+sudo systemctl stop layerpal
+sudo -u layerpal git fetch origin
+sudo -u layerpal git reset --hard origin/main
+sudo -u layerpal venv/bin/pip install -r requirements.lock
+sudo systemctl start layerpal
+```
+
+Replace `/opt/layerpal` with your install path if it's different.
+
+---
+
+## Installed from a ZIP or tarball
+
+These installs have no `.git` folder, so neither `update.sh` nor `git pull`
+works. Reinstall:
+
+```bash
+# 1. Back up your data
+sudo systemctl stop layerpal
+sudo tar czf ~/layerpal-backup.tgz -C /opt/layerpal \
   data bambuddy.db bambuddy.db-shm bambuddy.db-wal \
   virtual_printer archive projects icons .env 2>/dev/null || true
 
-# 2. Remove the old install and reinstall via install.sh
-sudo rm -rf /opt/bambuddy
-curl -fsSL https://raw.githubusercontent.com/maziggy/bambuddy/main/install/install.sh \
-  -o /tmp/install.sh && sudo bash /tmp/install.sh --path /opt/bambuddy
+# 2. Remove the old install and reinstall with install.sh
+sudo rm -rf /opt/layerpal
+curl -fsSL https://raw.githubusercontent.com/pcamp96/layerpal/main/install/install.sh \
+  -o /tmp/install.sh && sudo bash /tmp/install.sh --path /opt/layerpal
 
 # 3. Restore your data
-sudo systemctl stop bambuddy
-sudo tar xzf ~/bambuddy-backup.tgz -C /opt/bambuddy
-sudo systemctl start bambuddy
+sudo systemctl stop layerpal
+sudo tar xzf ~/layerpal-backup.tgz -C /opt/layerpal
+sudo systemctl start layerpal
 ```
+
+The database file keeps its Bambuddy name, `bambuddy.db`.
 
 ---
 
-## Before you upgrade
+## Coming from Bambuddy
 
-Take a backup. Settings → Backup → **Create Backup** downloads a ZIP containing
-the database and all stateful directories. Any bare-metal update via
-`update.sh` does this automatically; Docker and manual upgrades do not.
+Updating doesn't apply: install LayerPal and bring your data across. See
+[Moving from Bambuddy](README.md#get-started) in the README.

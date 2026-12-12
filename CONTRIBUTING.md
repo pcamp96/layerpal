@@ -1,6 +1,8 @@
-# Contributing to Bambuddy
+# Contributing to LayerPal
 
-Thank you for your interest in contributing to Bambuddy! This document provides guidelines and instructions for contributing.
+Thanks for your interest in LayerPal. This page explains how to set up a development copy and get a change merged.
+
+LayerPal is a fork of [Bambuddy](https://github.com/maziggy/bambuddy). Most of its code comes from upstream and is merged in regularly. If your change fixes something that also affects Bambuddy and isn't about other printer brands, consider sending it to Bambuddy instead; it will reach LayerPal with the next merge.
 
 ## Table of Contents
 
@@ -25,73 +27,23 @@ Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md) to keep our com
 
 ## Before You Start
 
-**Every contribution starts with an issue.** Before writing any code or opening a pull request:
-
-1. **Open a new issue** or **comment on an existing one** describing what you'd like to work on
-2. **Wait for agreement** — discuss the approach with a maintainer so we're aligned on scope and direction
-3. **Get assigned** — once we agree, a maintainer will assign the issue to you
-4. **Then start coding** — only open a PR for an issue that is assigned to you
-
-**No assigned issue = no PR.** Pull requests without a corresponding assigned issue will be closed.
-
-This keeps everyone on the same page, avoids wasted effort on changes that may not fit the project's direction, and prevents multiple contributors from working on the same thing.
+**Start with an issue.** Before writing code, [open an issue](https://github.com/pcamp96/layerpal/issues) or comment on an existing one describing what you'd like to change, and wait for the maintainer to agree on the approach. This avoids work on changes that don't fit, such as large edits to Bambuddy code that would make upstream merges harder.
 
 ## Documentation Requirements
 
-Features and user-visible behavior changes **must** include matching documentation updates in the docs repos:
-
-- **[bambuddy-wiki](https://github.com/maziggy/bambuddy-wiki)** — end-user guide (installation, configuration, feature walkthroughs, reference)
-- **[bambuddy-website](https://github.com/maziggy/bambuddy-website)** — marketing site (updated only when the change affects public claims or feature lists)
-
-### When docs updates are required
-
-| Change | Needs wiki? | Needs website? |
-|---|---|---|
-| New feature | ✅ | Maybe (if in the feature list) |
-| New config key / setting | ✅ | ❌ |
-| New port, URL, API endpoint | ✅ | ❌ |
-| Installation or upgrade steps change | ✅ | ✅ |
-| UI change that affects screenshots | ✅ | ❌ |
-| Bug fix with no observable behavior change | ❌ | ❌ |
-| Internal refactor | ❌ | ❌ |
-| Test-only change | ❌ | ❌ |
-
-### Workflow
-
-1. Open your code PR here in `bambuddy`
-2. Open companion PR(s) in `bambuddy-wiki` and/or `bambuddy-website`
-3. **Link the companion PR(s) in the code PR description** (the PR template has a dedicated section)
-4. Merge the PRs together — usually code first, then docs, unless the docs reference new things that don't exist yet
-
-If your change truly doesn't need docs (internal refactor, silent bug fix), say so in the PR description and give a one-line reason.
-
-### Previews before you merge
-
-Clone the docs repo and run it locally to see your changes rendered with the real theme before opening the PR:
-
-- **Wiki** (`bambuddy-wiki`) — `pip install -r requirements.txt && mkdocs serve` — live-reload on `http://localhost:8000`
-- **Website** (`bambuddy-website`) — static HTML/CSS, open the changed file directly or serve with `python -m http.server`
-
-Review like you would the production site. Catch broken links, layout regressions, typos, missing images. If it looks right, open the PR.
-
-### Editing docs without a local clone
-
-Both docs repos can be edited directly in the browser, no `git clone` required:
-
-- **GitHub web editor** — click the pencil icon on any file in the repo
-- **github.dev** — press `.` (period) on any repo page to open VS Code in your browser, with multi-file editing and syntax highlighting
+LayerPal keeps its documentation in this repository: [README.md](README.md), [UPDATING.md](UPDATING.md) and the files in [`docs/`](docs). If your change adds a feature, a setting, a port, a supported printer, or changes how LayerPal is installed or updated, update those files in the same pull request. If it needs no docs, say so in the PR description.
 
 ## Getting Started
 
 1. **Fork the repository** on GitHub
 2. **Clone your fork** locally:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/bambuddy.git
-   cd bambuddy
+   git clone https://github.com/YOUR_USERNAME/layerpal.git
+   cd layerpal
    ```
 3. **Add the upstream remote**:
    ```bash
-   git remote add upstream https://github.com/maziggy/bambuddy.git
+   git remote add upstream https://github.com/pcamp96/layerpal.git
    ```
 
 ## Development Setup
@@ -149,10 +101,10 @@ docker compose -f docker-compose.test.yml run --rm frontend-test
 
 ## Making Changes
 
-1. **Create a branch** from `dev` for your changes:
+1. **Create a branch** from `main` for your changes:
    ```bash
-   git checkout dev
-   git pull upstream dev
+   git checkout main
+   git pull upstream main
    git checkout -b feature/your-feature-name
    # or
    git checkout -b fix/your-bug-fix
@@ -209,7 +161,7 @@ python3 -m venv .typecheck-venv          # Python 3.11 or newer
 
 ### Dependencies
 
-`requirements.txt` lists what Bambuddy needs, with lower bounds. `requirements.lock` pins the exact versions, for every supported Python (3.11+) and platform, and it is what Docker, the installers, the update scripts and CI install: everyone runs the versions that were tested. Both files change together, and a test (`test_requirements_lock.py`) fails if the lock doesn't cover `requirements.txt`.
+`requirements.txt` lists what LayerPal needs, with lower bounds. `requirements.lock` pins the exact versions, for every supported Python (3.11+) and platform, and it is what Docker, the installers, the update scripts and CI install: everyone runs the versions that were tested. Both files change together, and a test (`test_requirements_lock.py`) fails if the lock doesn't cover `requirements.txt`.
 
 Regenerating needs [uv](https://docs.astral.sh/uv/) (`pip install uv`):
 
@@ -295,7 +247,7 @@ function MyComponent() {
 
 ## Authentication & Permissions
 
-Bambuddy has an optional authentication system. When auth is enabled, API endpoints are protected by granular permissions.
+LayerPal has an optional authentication system. When auth is enabled, API endpoints are protected by granular permissions.
 
 ### How It Works
 
@@ -439,13 +391,13 @@ All checks must pass before merging. Run `./test_all.sh` locally before pushing 
    ```
 
 2. **Create a Pull Request** on GitHub:
-   - **Always target the `dev` branch** as the base branch (not `main`)
+   - Target the `main` branch
    - Use a clear, descriptive title
    - Fill out the PR template completely
    - Link any related issues
    - Include before/after screenshots for any visual changes
 
-3. **Wait for review** - maintainers will review your PR and may request changes
+3. **Wait for review** - the maintainer will review your PR and may request changes
 
 ### PR Guidelines
 
@@ -459,18 +411,18 @@ All checks must pass before merging. Run `./test_all.sh` locally before pushing 
 
 ## Reporting Bugs
 
-Use the [Bug Report template](https://github.com/maziggy/bambuddy/issues/new?template=bug_report.yml) and include:
+Use the [Bug Report template](https://github.com/pcamp96/layerpal/issues/new?template=bug_report.yml) and include:
 
 - Clear description of the bug
 - Steps to reproduce
 - Expected vs actual behavior
-- Your environment (OS, Python version, browser)
-- Printer model and firmware version
+- How you installed LayerPal (Docker, Windows installer, native) and its version
+- Printer brand, model and firmware version
 - Relevant logs
 
 ## Requesting Features
 
-Use the [Feature Request template](https://github.com/maziggy/bambuddy/issues/new?template=feature_request.yml) and include:
+Use the [Feature Request template](https://github.com/pcamp96/layerpal/issues/new?template=feature_request.yml) and include:
 
 - Clear description of the feature
 - Use case / problem it solves
@@ -479,10 +431,9 @@ Use the [Feature Request template](https://github.com/maziggy/bambuddy/issues/ne
 
 ## Questions?
 
-- Check the [Documentation](http://wiki.bambuddy.cool)
-- Open a [Discussion](https://github.com/maziggy/bambuddy/discussions)
-- Review existing [Issues](https://github.com/maziggy/bambuddy/issues)
+- Read the [README](README.md). For features inherited from Bambuddy, [Bambuddy's documentation](https://wiki.bambuddy.cool) applies; LayerPal works the same way.
+- Search existing [issues](https://github.com/pcamp96/layerpal/issues), or open one.
 
 ---
 
-Thank you for contributing to Bambuddy!
+Thank you for contributing to LayerPal.

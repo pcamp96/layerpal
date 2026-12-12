@@ -6,7 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for suggesting a feature! Please fill out the form below.
+        Thanks for suggesting a feature for LayerPal! Please fill out the form below.
+
+        Asking for a new printer brand or model? Name the model and how it talks to the network (MQTT, HTTP, a TCP protocol, Moonraker...).
 
   - type: textarea
     id: problem
@@ -39,6 +41,7 @@ body:
       label: Feature Category
       description: What area does this feature relate to?
       options:
+        - Printer brand / model support
         - Print Archiving
         - Monitoring & Stats
         - Print Queue & Scheduling
@@ -81,7 +84,7 @@ body:
       label: Mockups or Examples
       description: |
         If you have any mockups, screenshots, or examples from other software, please share them.
-        💡 Tip: You can drag and drop images directly into this text box.
+        You can drag and drop images into this text box.
 
   - type: checkboxes
     id: contribution
@@ -96,5 +99,5 @@ body:
     attributes:
       label: Checklist
       options:
-        - label: I have searched existing issues to ensure this feature hasn't already been requested
+        - label: I have searched [existing issues](https://github.com/pcamp96/layerpal/issues?q=is%3Aissue) to ensure this feature hasn't already been requested
           required: true

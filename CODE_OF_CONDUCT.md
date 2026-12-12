@@ -2,7 +2,7 @@
 
 ## Our Commitment
 
-The Bambuddy community is dedicated to providing a welcoming and supportive environment for everyone. We value respectful collaboration and constructive dialogue.
+The LayerPal project is dedicated to providing a welcoming and supportive environment for everyone. We value respectful collaboration and constructive dialogue.
 
 ## Expected Behavior
 
@@ -23,7 +23,7 @@ The Bambuddy community is dedicated to providing a welcoming and supportive envi
 
 If you experience or witness unacceptable behavior:
 
-1. **Contact the maintainers** via email or GitHub
+1. **Contact the maintainer** ([@pcamp96](https://github.com/pcamp96)) on GitHub
 2. **Provide details** about what happened and when
 3. **All reports will be handled confidentially**
 
@@ -39,8 +39,8 @@ Maintainers may take any action they deem appropriate, including:
 
 ## Scope
 
-This code of conduct applies to all Bambuddy community spaces, including GitHub issues, pull requests, discussions, and any other communication channels.
+This code of conduct applies to the LayerPal repository on GitHub: issues, pull requests and discussions.
 
 ---
 
-Thank you for helping make Bambuddy a welcoming community!
+Thank you for helping keep LayerPal welcoming.

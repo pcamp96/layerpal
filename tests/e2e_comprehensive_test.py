@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Comprehensive end-to-end test for Bambuddy application."""
+"""Comprehensive end-to-end test for LayerPal."""
 
 import os
 import time
@@ -332,7 +332,7 @@ def test_api_health(page):
 def run_comprehensive_test():
     """Run all comprehensive tests."""
     print("=" * 60)
-    print("BAMBUDDY COMPREHENSIVE E2E TEST")
+    print("LAYERPAL COMPREHENSIVE E2E TEST")
     print("=" * 60)
     print(f"Target: {BASE_URL}")
 

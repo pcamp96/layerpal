@@ -111,4 +111,3 @@ test_pipeline_run_1.3mf
 .coverage.*
 htmlcov/
 
-feature_votes.sh

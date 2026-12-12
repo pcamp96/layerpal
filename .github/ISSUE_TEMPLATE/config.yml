@@ -2,10 +2,10 @@ blank_issues_enabled: false
 contact_links:
   - name: Printer won't connect or won't print?
     url: https://wiki.bambuddy.cool/reference/troubleshooting/
-    about: Most connection and printing problems are setup issues. Check the troubleshooting guide and run the in-app Connection Diagnostic (printer card or System page) before opening an issue.
-  - name: Documentation
+    about: Most connection and printing problems are setup issues. Check the troubleshooting guide in Bambuddy's documentation (LayerPal works the same way) and run the in-app Connection Diagnostic (printer card or System page) before opening an issue.
+  - name: LayerPal README
+    url: https://github.com/pcamp96/layerpal#readme
+    about: Install, update, supported printers, and moving from Bambuddy.
+  - name: Bambuddy's documentation
     url: https://wiki.bambuddy.cool/
-    about: Setup guides, feature documentation, and reference.
-  - name: Community Forum
-    url: https://forum.bambuddy.cool
-    about: Ask questions and share ideas with the community.
+    about: Feature guides for everything LayerPal inherited from Bambuddy. LayerPal works the same way; report LayerPal problems here, not to Bambuddy.

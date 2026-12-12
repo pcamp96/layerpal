@@ -1,6 +1,6 @@
 # FlashForge Local API Support
 
-Bambuddy can monitor and control supported FlashForge printers through the printer's LAN HTTP API. This path is intentionally separate from the Bambu MQTT/FTP path because FlashForge printers expose a different protocol and a smaller set of commands.
+LayerPal can monitor and control supported FlashForge printers through the printer's LAN HTTP API. This path is intentionally separate from the Bambu MQTT/FTP path because FlashForge printers expose a different protocol and a smaller set of commands.
 
 ## Supported Models
 
@@ -14,41 +14,41 @@ Add new models only after checking their `/detail` payload and confirming that t
 ## Implemented Features
 
 - Status polling through `/detail`
-- State mapping to Bambuddy states: idle, preparing, running, paused, finished, failed
+- State mapping to LayerPal states: idle, preparing, running, paused, finished, failed
 - Temperatures, targets, and heating flags for nozzle, bed, and chamber when
   present
 - Fan percentages when present
-- Speed percentage mapped back to Bambuddy's print-speed level for UI state
+- Speed percentage mapped back to LayerPal's print-speed level for UI state
 - Progress, layer count, filename, and remaining time. FlashForge reports
-  `estimatedTime` as a total job estimate, so Bambuddy derives remaining time
+  `estimatedTime` as a total job estimate, so LayerPal derives remaining time
   from `estimatedTime - printDuration`, uses progress and elapsed duration as
   a sanity fallback, ignores stale/overflowed `remainingTime` values when they
   disagree with the derived estimates, and forces completed jobs to `100%`
   with `0` minutes remaining.
-- Material-station slots mapped to Bambuddy AMS-style tray data and labeled as
+- Material-station slots mapped to LayerPal AMS-style tray data and labeled as
   IFS in the frontend
 - Pause, resume, stop, and clear-error commands through local control endpoints
 - Chamber light on/off through `lightControl_cmd` with `status=open|close`
-- Print-speed mode control through `printerCtl_cmd`, mapped from Bambuddy's
+- Print-speed mode control through `printerCtl_cmd`, mapped from LayerPal's
   Silent/Standard/Sport/Ludicrous modes to FlashForge speed percentages
 - Heater target control for nozzle, bed, and chamber through
   `temperatureCtl_cmd`
 - Upload and start print through the local upload/start API
 - File listing through the local G-code list endpoint
 - File-row and current-print thumbnails when the printer exposes them
-- MJPEG camera stream and snapshot proxying through Bambuddy's normal camera
+- MJPEG camera stream and snapshot proxying through LayerPal's normal camera
   endpoints, including long-lived camera stream tokens
 - Camera diagnostics using the FlashForge MJPEG port (`8080`) and first-frame
   reader instead of the Bambu RTSP/chamber-image pipeline
 - Connection diagnostics using FlashForge-specific checks for local API reachability,
-  camera reachability, saved device-key auth, and Bambuddy polling health
+  camera reachability, saved device-key auth, and LayerPal polling health
 - Print start, completion, failure, and stopped notifications
 - Plain-language error messages are preserved in `hms_errors[].message` when
   the printer reports them
 
 ## Known Capability Gaps
 
-FlashForge's known LAN API does not expose every Bambu feature. Bambuddy returns explicit capability booleans and unsupported reasons so the frontend can hide or disable unsupported controls instead of showing dead buttons.
+FlashForge's known LAN API does not expose every Bambu feature. LayerPal returns explicit capability booleans and unsupported reasons so the frontend can hide or disable unsupported controls instead of showing dead buttons.
 
 Currently unsupported for FlashForge:
 

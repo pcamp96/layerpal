@@ -1,6 +1,6 @@
 # Maintainer Guide
 
-This document provides setup instructions for repository maintainers.
+LayerPal is maintained by [@pcamp96](https://github.com/pcamp96) (Patrick Campanale). This page covers repository setup and releases.
 
 ## Branch Protection Setup
 
@@ -15,7 +15,7 @@ To protect the `main` branch, go to **Settings > Rules > Rulesets > New ruleset 
 
 ### Step 2: Bypass List (optional)
 
-Add yourself (`@maziggy`) to bypass if you want to push directly in emergencies.
+Add yourself (`@pcamp96`) to bypass if you want to push directly in emergencies.
 Set "Always" or "Pull requests only" based on preference.
 
 ### Step 3: Target Branches
@@ -103,62 +103,20 @@ npm run test:run
 
 ## CODEOWNERS
 
-The `CODEOWNERS` file automatically requests reviews from `@maziggy` for all changes.
+`.github/CODEOWNERS` requests a review from `@pcamp96` for every change. Add more owners there by path if the project grows.
 
-To add more code owners:
-1. Edit `.github/CODEOWNERS`
-2. Add GitHub usernames with `@` prefix
-3. Assign specific paths to specific owners
+## Releases
 
-Example:
-```
-/backend/ @maziggy @backend-contributor
-/frontend/ @maziggy @frontend-contributor
-```
+`.github/workflows/release.yml` builds every release: the Docker image on `ghcr.io/pcamp96/layerpal`, the signed Windows installer, and the GitHub release. Read the comments at the top of that file for the details.
 
-## Release Process
+- **Stable and beta:** set `APP_VERSION` in `backend/app/core/config.py`, merge, then push a matching tag (`git tag v1.4.0b2 && git push origin v1.4.0b2`). The tag must match `APP_VERSION`, because the in-app updater compares the two.
+- **Daily:** runs on a schedule from `main` while `APP_VERSION` is a beta, and only when `main` has new commits. Run the workflow by hand for an extra one.
+- **`main` image:** `.github/workflows/publish-ghcr.yml` publishes `ghcr.io/pcamp96/layerpal:main` on every push to `main`.
 
-1. Update version in `pyproject.toml`
-2. Update `CHANGELOG.md`
-3. If Bambu Studio has updated its HMS files since the last release, run
-   `python scripts/generate_hms_catalog.py /path/to/BambuStudio` and review the
-   diff of `backend/app/data/hms_catalog.json` (added codes, changed texts, codes
-   that lost their text)
-4. Create a PR with these changes
-5. After merge, tag the release:
-   ```bash
-   git tag v0.1.x
-   git push origin v0.1.x
-   ```
-6. Run `docker-publish.sh` to publish Docker image
+If Bambu Studio has updated its HMS files since the last release, run `python scripts/generate_hms_catalog.py /path/to/BambuStudio` before tagging and review the diff of `backend/app/data/hms_catalog.json`.
 
-## Dependabot (Optional)
+`CHANGELOG.md` is Bambuddy's changelog, carried over from upstream. Leave it as it is; the release workflow quotes its section for the release's base version in the GitHub release notes.
 
-To enable automated dependency updates, create `.github/dependabot.yml`:
+## Upstream merges
 
-```yaml
-version: 2
-updates:
-  - package-ecosystem: "pip"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    groups:
-      python-dependencies:
-        patterns:
-          - "*"
-
-  - package-ecosystem: "npm"
-    directory: "/frontend"
-    schedule:
-      interval: "weekly"
-    groups:
-      npm-dependencies:
-        patterns:
-          - "*"
-
-  - package-ecosystem: "github-actions"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-```
+`upstream` points at `https://github.com/maziggy/bambuddy.git`. Merge its releases into `main` periodically and keep LayerPal's changes in the driver layer and per-brand modules so the merges stay small.
