@@ -11,6 +11,8 @@ import { CameraDiagnoseModal } from './CameraDiagnoseModal';
 import { useStreamImgRef } from '../hooks/useStreamImgRef';
 import { useCameraViewerId } from '../hooks/useCameraViewerId';
 import { isSideways, useSidewaysBox } from '../hooks/useSidewaysBox';
+import { cameraOrientation, cameraParam, selectedCamera, usePrinterCameras } from '../hooks/usePrinterCameras';
+import { CameraPicker } from './CameraPicker';
 import { isStandaloneWebApp, openCameraWindow } from '../utils/camera';
 import { useIsSidebarCompact } from '../hooks/useIsSidebarCompact';
 import { useOwnPrintCamera } from '../hooks/useOwnPrintCamera';
@@ -114,6 +116,8 @@ export function EmbeddedCameraViewer({ printerId, printerName, viewerIndex = 0, 
   const [streamError, setStreamError] = useState(false);
   const [streamLoading, setStreamLoading] = useState(true);
   const [imageKey, setImageKey] = useState(Date.now());
+  // Which of the printer's cameras to show; null: its main camera.
+  const [cameraId, setCameraId] = useState<string | null>(null);
   const [reconnectAttempts, setReconnectAttempts] = useState(0);
   const [isReconnecting, setIsReconnecting] = useState(false);
   const [reconnectCountdown, setReconnectCountdown] = useState(0);
@@ -144,7 +148,9 @@ export function EmbeddedCameraViewer({ printerId, printerName, viewerIndex = 0, 
   // A camera turned sideways is laid out with the video area's sides swapped,
   // or it is cut off in a wide window and boxed in a tall one (#3362).
   const videoAreaRef = useRef<HTMLDivElement>(null);
-  const sideways = isSideways(printer?.camera_rotation);
+  const cameras = usePrinterCameras(printerId);
+  const camera = selectedCamera(cameras, cameraId);
+  const sideways = isSideways(camera ? camera.rotation : printer?.camera_rotation);
   const videoArea = useSidewaysBox(videoAreaRef, sideways && !isMinimized);
 
   // Fetch printer status for light toggle and skip objects
@@ -513,6 +519,24 @@ export function EmbeddedCameraViewer({ printerId, printerName, viewerIndex = 0, 
     setTimeout(() => setImageKey(Date.now()), 100);
   };
 
+  // Another of the printer's cameras: start the stream over on it.
+  const switchCamera = (nextId: string) => {
+    if (nextId === camera?.id) return;
+    setZoomLevel(1);
+    setPanOffset({ x: 0, y: 0 });
+    setStreamLoading(true);
+    setStreamError(false);
+    setReconnectAttempts(0);
+    setIsReconnecting(false);
+    if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+    if (imgRef.current) imgRef.current.src = '';
+    setTimeout(() => {
+      setCameraId(nextId);
+      setImageKey(Date.now());
+    }, 100);
+  };
+
   // Drag handlers
   const handleMouseDown = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('.no-drag')) return;
@@ -608,7 +632,9 @@ export function EmbeddedCameraViewer({ printerId, printerName, viewerIndex = 0, 
     streamTokenValue ? `${url}&token=${encodeURIComponent(streamTokenValue)}` : withStreamToken(url);
   const streamUrl = waitingForStreamToken
     ? ''
-    : appendStreamToken(`/api/v1/printers/${printerId}/camera/stream?fps=15&t=${imageKey}&viewer=${viewerId}`);
+    : appendStreamToken(
+        `/api/v1/printers/${printerId}/camera/stream?fps=15&t=${imageKey}&viewer=${viewerId}${cameraParam(cameras, cameraId)}`,
+      );
   // The img gets its src from here, at commit, never from a prop (#3431).
   const attachImg = useStreamImgRef(imgRef, streamUrl);
 
@@ -635,6 +661,7 @@ export function EmbeddedCameraViewer({ printerId, printerName, viewerIndex = 0, 
           <span className="truncate">{printer?.name || printerName}</span>
         </div>
         <div className="flex items-center gap-1 no-drag">
+          <CameraPicker cameras={cameras} value={camera?.id} onChange={switchCamera} disabled={streamLoading} compact />
           {capabilities.can_chamber_light && (
             <button
               onClick={() => chamberLightMutation.mutate(!status?.chamber_light)}
@@ -789,7 +816,7 @@ export function EmbeddedCameraViewer({ printerId, printerName, viewerIndex = 0, 
               alt={t('camera.cameraStream')}
               className="max-w-full max-h-full object-contain select-none"
               style={{
-                transform: `scale(${zoomLevel}) translate(${panOffset.x / zoomLevel}px, ${panOffset.y / zoomLevel}px) rotate(${printer?.camera_rotation || 0}deg)`,
+                transform: `scale(${zoomLevel}) translate(${panOffset.x / zoomLevel}px, ${panOffset.y / zoomLevel}px) ${cameraOrientation(camera, printer?.camera_rotation)}`,
                 ...(sideways
                   ? videoArea
                     ? { maxWidth: videoArea.height, maxHeight: videoArea.width }

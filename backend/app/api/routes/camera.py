@@ -40,15 +40,20 @@ from backend.app.models.api_key import APIKey
 from backend.app.models.printer import Printer
 from backend.app.models.user import User
 from backend.app.services.camera import (
+    CAMERA_DRIVER,
+    CAMERA_EXTERNAL,
     capture_camera_frame,
     close_tls_proxy,
     create_tls_proxy,
+    driver_camera_source,
     generate_chamber_image_stream,
     get_camera_port,
     get_ffmpeg_path,
     is_chamber_image_model,
-    read_flashforge_mjpeg_frame,
+    printer_cameras,
+    read_camera_source_frame,
     read_next_chamber_frame,
+    resolve_printer_camera,
     rtsp_socket_timeout_flag,
     test_camera_connection,
 )
@@ -64,7 +69,7 @@ from backend.app.services.camera_fanout import (
 from backend.app.services.camera_light import camera_light
 from backend.app.services.camera_own_view import print_changes
 from backend.app.services.camera_profiles import get_camera_profile
-from backend.app.services.flashforge_local import is_flashforge_model
+from backend.app.services.printer_drivers import CameraSource
 from backend.app.utils.ffmpeg_output import (
     FFMPEG_RTSP_LOGLEVEL,
     refuse_rtsp_redirect,
@@ -159,6 +164,8 @@ _stream_last_frame_times: dict[str, float] = {}
 # line. Every camera fans out now, so the subscriber guard of the stop route
 # decides; the id is accepted for the frontends that send it.
 ViewerId = Annotated[str | None, Query(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+# One of a printer's cameras (GET /printers/{id}/cameras); none: its main camera.
+CameraId = Annotated[str | None, Query(pattern=r"^[a-z0-9-]{1,64}$")]
 
 # How much of a streaming ffmpeg's stderr to retain: enough for the input
 # analysis plus a burst of errors, capped so a long-running stream can't grow it.
@@ -213,17 +220,26 @@ def _format_mjpeg_frame(frame: bytes) -> bytes:
     )
 
 
-async def _generate_flashforge_polling_stream(
-    printer_id: int, ip_address: str, fps: int
+async def _generate_driver_polling_stream(
+    printer_id: int, source: CameraSource, fps: int, *, record_frame: bool = True
 ) -> AsyncGenerator[bytes, None]:
-    """Generate a browser-friendly MJPEG stream from FlashForge's flaky stream endpoint."""
+    """A browser-friendly MJPEG stream from a driver's HTTP camera, one frame at a time.
+
+    Polled rather than proxied: FlashForge's stream endpoint drops long
+    connections, and a snapshot URL serves one frame per request.
+
+    ``record_frame`` False for a camera that isn't the printer's main one: its
+    frames still tell /camera/status the stream is alive, but don't become the
+    printer's last frame, which snapshots of the main camera may reuse.
+    """
     import time
 
     frame_interval = 1.0 / max(fps, 1)
     while True:
-        frame = await read_flashforge_mjpeg_frame(ip_address, timeout=8.0)
+        frame = await read_camera_source_frame(source, timeout=8.0)
         if frame:
-            _last_frames[printer_id] = frame
+            if record_frame:
+                _last_frames[printer_id] = frame
             _last_frame_times[printer_id] = time.time()
             yield _format_mjpeg_frame(frame)
         await asyncio.sleep(frame_interval)
@@ -1290,6 +1306,7 @@ async def camera_stream(
     fps: int = 10,
     opener: StreamOpener = RequireCameraStreamTokenOrOwnPrintIfAuthEnabled,
     viewer: ViewerId = None,
+    camera: CameraId = None,
 ):
     """Stream live video from printer camera as MJPEG.
 
@@ -1302,10 +1319,13 @@ async def camera_stream(
     - External: MJPEG, RTSP, or HTTP snapshot
     - A1/P1: Chamber image protocol (port 6000)
     - X1/H2/P2: RTSP via ffmpeg (port 322)
+    - Klipper, FlashForge: the printer's HTTP camera
 
     Args:
         printer_id: Printer ID
         fps: Target frames per second (default: 10, max: 30)
+        camera: One of the printer's cameras (``GET /printers/{id}/cameras``);
+            none for its main camera
     """
     # Fetch the printer in a short-lived session so the pooled DB connection is
     # released BEFORE we start streaming. A live MJPEG stream runs for as long
@@ -1324,14 +1344,17 @@ async def camera_stream(
     async with database.async_session() as db:
         printer = await get_printer_or_404(printer_id, db)
 
-    if is_flashforge_model(printer.model):
-        fps = min(max(fps, 1), 2)
+    selected, is_main = await _camera_or_error(printer, camera)
+    if selected.kind == CAMERA_DRIVER and selected.source is not None:
+        vendor, source = selected.vendor, selected.source
+        # A snapshot URL keeps up with more frames than a stream read anew for each one.
+        fps = min(max(fps, 1), 5 if source.snapshot_url else 2)
         _stream_start_times[printer_id] = time.time()
         _active_external_streams[printer_id] = _active_external_streams.get(printer_id, 0) + 1
 
-        async def flashforge_stream_wrapper():
+        async def driver_stream_wrapper():
             try:
-                async for frame in _generate_flashforge_polling_stream(printer_id, printer.ip_address, fps):
+                async for frame in _generate_driver_polling_stream(printer_id, source, fps, record_frame=is_main):
                     yield frame
             finally:
                 remaining = _active_external_streams.get(printer_id, 0) - 1
@@ -1339,10 +1362,10 @@ async def camera_stream(
                     _active_external_streams[printer_id] = remaining
                 else:
                     _active_external_streams.pop(printer_id, None)
-                logger.info("FlashForge camera stream ended for printer %s", printer_id)
+                logger.info("%s camera stream ended for printer %s", vendor, printer_id)
 
         return StreamingResponse(
-            flashforge_stream_wrapper(),
+            driver_stream_wrapper(),
             media_type="multipart/x-mixed-replace; boundary=frame",
             headers={
                 "Cache-Control": "no-cache, no-store, must-revalidate",
@@ -1669,14 +1692,49 @@ async def _stop_printer_streams(printer_id: int) -> int:
     return stopped
 
 
+@router.get("/{printer_id}/cameras")
+async def list_printer_cameras(
+    printer_id: int,
+    _: None = RequireCameraViewOrOwnPrintIfAuthEnabled,
+):
+    """Every camera the printer can be watched through, its main camera first.
+
+    Each has ``id`` (for ``?camera=`` on the stream and snapshot routes),
+    ``kind`` (``builtin``: a Bambu printer's own; ``external``: the one set in
+    LayerPal; ``driver``: one the printer serves, such as each camera a
+    Klipper printer lists), ``name`` (the printer's own name for it, may be
+    blank), ``rotation`` (degrees clockwise) and ``flip_horizontal`` /
+    ``flip_vertical``.
+    """
+    async with database.async_session() as db:
+        printer = await get_printer_or_404(printer_id, db)
+    return {"cameras": [camera.to_dict() for camera in await printer_cameras(printer)]}
+
+
+async def _camera_or_error(printer: Printer, camera_id: str | None):
+    """The camera asked for, else the main one, and whether it is the main one.
+
+    404 for a camera the printer doesn't have; 503 when it has none to reach
+    (a Klipper or FlashForge printer that is off).
+    """
+    chosen = await resolve_printer_camera(printer, camera_id)
+    if chosen is None:
+        if camera_id:
+            raise HTTPException(status_code=404, detail="This printer has no such camera.")
+        raise HTTPException(status_code=503, detail="The printer's camera can't be reached.")
+    return chosen
+
+
 @router.get("/{printer_id}/camera/snapshot")
 async def camera_snapshot(
     printer_id: int,
     _: None = RequireCameraStreamTokenOrOwnPrintIfAuthEnabled,
+    camera: CameraId = None,
 ):
     """Capture a single frame from the printer camera.
 
-    Returns a JPEG image.
+    Returns a JPEG image. ``camera`` picks one of the printer's cameras
+    (``GET /printers/{id}/cameras``); without it, the main camera.
 
     Requires a stream token query param (?token=xxx) when auth is enabled.
     """
@@ -1693,10 +1751,10 @@ async def camera_snapshot(
     # Chamber light for the picture (#1655). Home Assistant and other
     # automations take their pictures here.
     async with camera_light(printer):
-        return await _snapshot_response(printer_id, printer)
+        return await _snapshot_response(printer_id, printer, camera)
 
 
-async def _snapshot_response(printer_id: int, printer: Printer) -> Response:
+async def _snapshot_response(printer_id: int, printer: Printer, camera: str | None = None) -> Response:
     """The capture behind ``camera_snapshot``."""
     import tempfile
     from pathlib import Path
@@ -1713,10 +1771,10 @@ async def _snapshot_response(printer_id: int, printer: Printer) -> Response:
     # Assistant and the camera wall poll this. Not for an external camera with
     # its own snapshot URL (#1177): that endpoint has no reader to compete with
     # and gives the full-quality frame the live view does not.
-    has_snapshot_url = bool(
-        printer.external_camera_enabled and printer.external_camera_url and printer.external_camera_snapshot_url
-    )
-    defer, live_frame = (False, None) if has_snapshot_url else live_frame_for_capture(printer_id)
+    selected, is_main = await _camera_or_error(printer, camera)
+    has_snapshot_url = selected.kind == CAMERA_EXTERNAL and bool(printer.external_camera_snapshot_url)
+    # The live frame is the main camera's: another camera takes its own picture.
+    defer, live_frame = (False, None) if has_snapshot_url or not is_main else live_frame_for_capture(printer_id)
     if defer:
         if live_frame:
             return Response(content=live_frame, media_type="image/jpeg", headers=headers)
@@ -1726,12 +1784,12 @@ async def _snapshot_response(printer_id: int, printer: Printer) -> Response:
             headers={"Retry-After": "2"},
         )
 
-    if is_flashforge_model(printer.model):
-        frame_data = await read_flashforge_mjpeg_frame(printer.ip_address, timeout=15.0)
+    if selected.kind == CAMERA_DRIVER and selected.source is not None:
+        frame_data = await read_camera_source_frame(selected.source, timeout=15.0)
         if not frame_data:
             raise HTTPException(
                 status_code=503,
-                detail="Failed to capture frame from FlashForge camera.",
+                detail="Failed to capture a frame from the printer's camera.",
             )
         return Response(
             content=frame_data,
@@ -1859,6 +1917,7 @@ async def diagnose_camera_route(
         printer_id=printer_id,
         has_live_stream=has_live,
         live_frame_age_seconds=live_age,
+        driver_camera=await driver_camera_source(printer),
     )
     return result.to_dict()
 

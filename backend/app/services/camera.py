@@ -16,10 +16,20 @@ import subprocess
 import urllib.request
 import uuid
 import weakref
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
-from backend.app.services.flashforge_local import is_flashforge_model
+from backend.app.services.printer_drivers import (
+    DEFAULT_VENDOR,
+    CameraSource,
+    ConnectionSettings,
+    camera_source_at,
+    driver_spec_at,
+    get_driver_spec,
+    vendor_for_model,
+    vendor_of,
+)
 from backend.app.utils.ffmpeg_output import (
     FFMPEG_RTSP_LOGLEVEL,
     NO_FFMPEG_OUTPUT,
@@ -418,7 +428,11 @@ def is_chamber_image_model(model: str | None) -> bool:
 
 def _read_flashforge_mjpeg_frame_sync(ip_address: str, timeout: float) -> bytes | None:
     """Read a single JPEG frame from FlashForge's local MJPEG endpoint."""
-    url = f"http://{ip_address}:8080/?action=stream"
+    return _read_mjpeg_frame_sync(f"http://{ip_address}:8080/?action=stream", timeout)
+
+
+def _read_mjpeg_frame_sync(url: str, timeout: float) -> bytes | None:
+    """Read the first JPEG frame of an MJPEG stream."""
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:
             buffer = b""
@@ -436,13 +450,187 @@ def _read_flashforge_mjpeg_frame_sync(ip_address: str, timeout: float) -> bytes 
                 if len(buffer) > 2_000_000:
                     buffer = buffer[-1_000_000:]
     except Exception as exc:
-        logger.warning("FlashForge MJPEG frame capture failed from %s: %s", url, exc)
+        logger.warning("MJPEG frame capture failed from %s: %s", url, exc)
         return None
 
 
 async def read_flashforge_mjpeg_frame(ip_address: str, timeout: float = 15.0) -> bytes | None:
     """Read a single JPEG frame from FlashForge's local MJPEG endpoint."""
     return await asyncio.to_thread(_read_flashforge_mjpeg_frame_sync, ip_address, timeout)
+
+
+def _read_snapshot_sync(url: str, timeout: float) -> bytes | None:
+    """One JPEG from a snapshot URL (``/webcam/?action=snapshot``)."""
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response:  # nosec B310 - the printer's own camera
+            data = response.read(10_000_000)
+    except Exception as exc:
+        logger.warning("Camera snapshot failed from %s: %s", url, exc)
+        return None
+    return data if data.startswith(JPEG_START) else None
+
+
+async def read_camera_source_frame(source: CameraSource, timeout: float = 15.0) -> bytes | None:
+    """One JPEG from a driver's HTTP camera: its snapshot URL, else the first frame of its stream."""
+    if source.snapshot_url:
+        frame = await asyncio.to_thread(_read_snapshot_sync, source.snapshot_url, timeout)
+        if frame:
+            return frame
+    if source.stream_url:
+        return await asyncio.to_thread(_read_mjpeg_frame_sync, source.stream_url, timeout)
+    return None
+
+
+async def driver_camera_source(printer) -> tuple[str, CameraSource] | None:
+    """The vendor and main HTTP camera of a printer whose driver serves one (FlashForge, Klipper).
+
+    None for Bambu printers, whose cameras use RTSPS or the chamber-image
+    protocol. Asks the printer where its camera is, off the event loop.
+    """
+    found = await driver_camera_sources(printer)
+    if found is None or not found[1]:
+        return None
+    return found[0], found[1][0]
+
+
+async def driver_camera_sources(printer) -> tuple[str, list[CameraSource]] | None:
+    """The vendor and every HTTP camera of a printer whose driver serves them, the main one first.
+
+    None for Bambu printers. The list is empty when the printer can't say
+    where its cameras are (it is off). Each camera has an id: a driver with
+    one camera leaves it blank, and it becomes ``printer``.
+    """
+    vendor = vendor_of(printer)
+    if vendor == DEFAULT_VENDOR:
+        # FlashForge printers saved before vendors existed are stored as Bambu.
+        vendor = vendor_for_model(getattr(printer, "model", None)) or vendor
+    try:
+        spec = get_driver_spec(vendor)
+    except KeyError:
+        return None
+    if spec.cameras is None and spec.camera is None:
+        return None
+    settings = ConnectionSettings(
+        ip_address=printer.ip_address,
+        serial_number=getattr(printer, "serial_number", "") or "",
+        access_code=getattr(printer, "access_code", "") or "",
+        model=getattr(printer, "model", None),
+    )
+    if spec.cameras is not None:
+        sources = list(await asyncio.to_thread(spec.cameras, settings) or [])
+    else:
+        source = await asyncio.to_thread(spec.camera, settings)
+        sources = [source] if source else []
+    return vendor, [replace(source, id=source.id or BUILTIN_CAMERA_ID) for source in sources]
+
+
+# Camera ids that aren't a driver's: Bambu's own camera, and the external
+# camera set in LayerPal.
+BUILTIN_CAMERA_ID = "printer"
+EXTERNAL_CAMERA_ID = "external"
+# Kinds of camera: Bambu's own (RTSPS or the chamber image), the external one
+# set in LayerPal, and one the printer serves over HTTP (Klipper, FlashForge).
+CAMERA_BUILTIN = "builtin"
+CAMERA_EXTERNAL = "external"
+CAMERA_DRIVER = "driver"
+
+
+@dataclass(frozen=True)
+class PrinterCamera:
+    """One camera a printer can be watched through."""
+
+    id: str
+    kind: str
+    # The printer's own name for it; blank for Bambu's and the external camera.
+    name: str = ""
+    # A driver camera: where it serves pictures, and the printer's brand.
+    source: CameraSource | None = None
+    vendor: str | None = None
+    # Degrees clockwise, and the flips, to show it the right way up.
+    rotation: int = 0
+    flip_horizontal: bool = False
+    flip_vertical: bool = False
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "kind": self.kind,
+            "name": self.name,
+            "rotation": self.rotation,
+            "flip_horizontal": self.flip_horizontal,
+            "flip_vertical": self.flip_vertical,
+        }
+
+
+def _external_camera(printer) -> PrinterCamera | None:
+    if not (getattr(printer, "external_camera_enabled", False) and getattr(printer, "external_camera_url", None)):
+        return None
+    return PrinterCamera(EXTERNAL_CAMERA_ID, CAMERA_EXTERNAL, rotation=int(printer.camera_rotation or 0))
+
+
+async def printer_cameras(printer) -> list[PrinterCamera]:
+    """Every camera the printer can be watched through, the main one first.
+
+    The main camera is the one snapshots, plate checks, failure detection and
+    timelapses use. The external camera set in LayerPal is the main one when it
+    is switched on, as it has always replaced the printer's own: a Bambu
+    printer is then watched only through it, while a printer that serves its
+    cameras over HTTP (Klipper, FlashForge) keeps them beside it.
+
+    The rotation set on the printer in LayerPal is the main camera's. A driver
+    camera that isn't main, or a main one with no rotation set, turns as the
+    printer's configuration says.
+    """
+    cameras: list[PrinterCamera] = []
+    rotation = int(getattr(printer, "camera_rotation", 0) or 0)
+    external = _external_camera(printer)
+    if external is not None:
+        cameras.append(external)
+    found = await driver_camera_sources(printer)
+    if found is None:
+        if not cameras:
+            cameras.append(PrinterCamera(BUILTIN_CAMERA_ID, CAMERA_BUILTIN, rotation=rotation))
+        return cameras
+    vendor, sources = found
+    for source in sources:
+        main = not cameras
+        cameras.append(
+            PrinterCamera(
+                id=source.id,
+                kind=CAMERA_DRIVER,
+                name=source.name,
+                source=source,
+                vendor=vendor,
+                rotation=(rotation or source.rotation) if main else source.rotation,
+                flip_horizontal=source.flip_horizontal,
+                flip_vertical=source.flip_vertical,
+            )
+        )
+    return cameras
+
+
+async def resolve_printer_camera(printer, camera_id: str | None = None) -> tuple[PrinterCamera, bool] | None:
+    """The camera to show (``camera_id``, else the main one) and whether it is the main one.
+
+    None when there is no such camera, or no camera at all (a driver printer
+    that is off).
+    """
+    if not camera_id or camera_id == EXTERNAL_CAMERA_ID:
+        # The external camera is the main one when on; no need to ask the printer.
+        external = _external_camera(printer)
+        if external is not None:
+            return external, True
+        if camera_id:
+            return None
+    cameras = await printer_cameras(printer)
+    if not cameras:
+        return None
+    if not camera_id:
+        return cameras[0], True
+    for index, camera in enumerate(cameras):
+        if camera.id == camera_id:
+            return camera, index == 0
+    return None
 
 
 def build_camera_url(ip_address: str, access_code: str, model: str | None) -> str:
@@ -736,9 +924,14 @@ async def capture_camera_frame_bytes(
     Returns:
         JPEG bytes if capture was successful, None otherwise
     """
-    if is_flashforge_model(model):
-        logger.info("Capturing camera frame bytes from %s using FlashForge MJPEG (model: %s)", ip_address, model)
-        return await read_flashforge_mjpeg_frame(ip_address, timeout=float(timeout))
+    source = (
+        await asyncio.to_thread(camera_source_at, ip_address, access_code, model)
+        if driver_spec_at(ip_address, model).camera is not None
+        else None
+    )
+    if source is not None:
+        logger.info("Capturing camera frame bytes from %s over HTTP (model: %s)", ip_address, model)
+        return await read_camera_source_frame(source, timeout=float(timeout))
 
     # A follower whose leader fails takes a turn of its own rather than
     # inheriting a failure it never had a chance to avoid — by then the leader

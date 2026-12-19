@@ -133,6 +133,8 @@ async def _run_print_start(events: list[str], *, check_plate_empty, pause_side_e
         mock_ws.send_archive_updated = AsyncMock()
         mock_relay.on_print_start = AsyncMock()
         mock_pm.get_client = MagicMock(return_value=client)
+        # The plate check pauses through the driver, which every brand has.
+        mock_pm.get_driver = MagicMock(return_value=client)
         mock_pm.get_printer = MagicMock(return_value=MagicMock(name="Test", serial_number="TEST123"))
 
         from backend.app.main import on_print_start

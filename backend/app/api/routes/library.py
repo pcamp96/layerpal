@@ -4709,6 +4709,7 @@ async def _run_slicer_with_fallback(
     """
     from backend.app.api.routes.settings import get_setting
     from backend.app.services.preset_resolver import resolve_preset_ref
+    from backend.app.services.printer_drivers import slicer_for_printer_profile
     from backend.app.services.slicer_api import (
         SlicerApiServerError,
         SlicerApiService,
@@ -4761,6 +4762,10 @@ async def _run_slicer_with_fallback(
     # empty value falls back to the SLICER_API_URL / BAMBU_STUDIO_API_URL
     # env defaults defined in core/config.py.
     preferred = (await get_setting(db, "preferred_slicer")) or "bambu_studio"
+    # A brand whose printers only one slicer has profiles for (Klipper:
+    # OrcaSlicer) names it in its driver, so one install can slice for Bambu
+    # printers with Bambu Studio and for a Klipper printer with OrcaSlicer.
+    preferred = slicer_for_printer_profile(presets["printer"]) or preferred
     if preferred == "orcaslicer":
         configured = await get_setting(db, "orcaslicer_api_url")
         api_url = (configured or app_settings.slicer_api_url).strip()

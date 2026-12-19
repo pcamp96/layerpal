@@ -78,7 +78,7 @@ async def test_a_snapshot_is_taken_with_the_light_on(async_client: AsyncClient, 
     fake_jpeg = b"\xff\xd8\xff\xe0snap"
     seen = {}
 
-    async def _snapshot(printer_id, _printer):
+    async def _snapshot(printer_id, _printer, _camera=None):
         seen["calls"] = list(light_client.set_chamber_light.call_args_list)
         from fastapi import Response
 
@@ -95,7 +95,7 @@ async def test_a_snapshot_is_taken_with_the_light_on(async_client: AsyncClient, 
 async def test_a_snapshot_leaves_the_light_alone_by_default(async_client: AsyncClient, printer_factory, light_client):
     printer = await printer_factory()
 
-    async def _snapshot(printer_id, _printer):
+    async def _snapshot(printer_id, _printer, _camera=None):
         from fastapi import Response
 
         return Response(content=b"\xff\xd8", media_type="image/jpeg")
@@ -111,7 +111,7 @@ async def test_selected_mode_lights_only_the_picked_printers(async_client: Async
     picked = await printer_factory(camera_light_auto=True)
     other = await printer_factory(serial_number="00M09A999999999")
 
-    async def _snapshot(printer_id, _printer):
+    async def _snapshot(printer_id, _printer, _camera=None):
         from fastapi import Response
 
         return Response(content=b"\xff\xd8", media_type="image/jpeg")
@@ -127,7 +127,7 @@ async def test_saving_the_mode_applies_at_once(async_client: AsyncClient, printe
     """The service caches the settings; saving them must not wait out the cache."""
     printer = await printer_factory()
 
-    async def _snapshot(printer_id, _printer):
+    async def _snapshot(printer_id, _printer, _camera=None):
         from fastapi import Response
 
         return Response(content=b"\xff\xd8", media_type="image/jpeg")

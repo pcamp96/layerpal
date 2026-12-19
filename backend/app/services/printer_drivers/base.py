@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, fields
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
@@ -40,11 +41,26 @@ class PrinterCapabilities:
     send_gcode: bool = False
     set_temperatures: bool = False
     chamber_light: bool = False
+    print_speed: bool = False  # set_print_speed's four speed modes
+    clear_errors: bool = False  # clear_hms_errors does something on this printer
+    motion: bool = False  # home and jog the axes through send_gcode (GcodeControl)
+    fan_control: bool = False  # set fans one by one (FanControl)
+    skip_objects: bool = False  # leave objects of the running print out (ObjectSkipping)
+    machine_actions: bool = False  # calibrations, restarts and macros (MachineActions)
     # Hardware the printer reports
     chamber_temperature: bool = False
     multi_material: bool = False  # AMS, CFS, IFS or another filament changer
+    # The printer reports the filament it has loaded (trays, an external
+    # spool), so the queue checks a job's filament against it. Without it the
+    # printer prints whatever is loaded and gets no tray mapping.
+    filament_status: bool = False
     # Files and camera
     file_upload: bool = False
+    file_list: bool = False  # list the files stored on the printer
+    file_download: bool = False  # copy a stored file back
+    file_delete: bool = False
+    file_browse: bool = False  # folders, not one flat list
+    file_preview: bool = False  # 3MF plate previews of stored files
     camera: bool = False
     # Diagnostics
     protocol_log: bool = False  # the printer-traffic log on the debug page
@@ -92,6 +108,139 @@ class ConnectionSettings:
     serial_number: str
     access_code: str = ""
     model: str | None = None
+
+
+@dataclass(frozen=True)
+class CameraSource:
+    """Where a printer's own camera serves pictures over plain HTTP.
+
+    For printers whose camera is not Bambu's RTSPS or chamber-image protocol.
+    ``snapshot_url`` answers one JPEG per request; ``stream_url`` is an MJPEG
+    stream (``multipart/x-mixed-replace``). Either may be missing.
+
+    A printer with several cameras (Klipper's Moonraker lists them) names each:
+    ``id`` stays the same between connections and goes in URLs, ``name`` is
+    the printer's own name for it. ``rotation`` (degrees clockwise) and the
+    flips are how the printer's configuration says to show it.
+    """
+
+    stream_url: str | None = None
+    snapshot_url: str | None = None
+    id: str = ""
+    name: str = ""
+    rotation: int = 0
+    flip_horizontal: bool = False
+    flip_vertical: bool = False
+
+
+@runtime_checkable
+class PrinterFiles(Protocol):
+    """The file storage of a printer that has no Bambu FTPS server.
+
+    Blocking calls: run them off the event loop. Paths are as the file browser
+    and the queue use them (``/name.gcode``). Calls the printer cannot do
+    return their failure value; ``PrinterCapabilities`` says which those are.
+    """
+
+    def upload(
+        self,
+        local_path: Path,
+        remote_path: str,
+        progress_callback: Callable[[int, int], None] | None = None,
+    ) -> bool: ...
+
+    def list_files(self, path: str = "/") -> list[dict] | None:
+        """Entries with ``name``, ``is_directory``, ``size`` and ``mtime``; None if unreachable."""
+        ...
+
+    def delete_file(self, remote_path: str) -> bool: ...
+
+    def download_file(self, remote_path: str) -> bytes | None: ...
+
+    def storage_info(self) -> dict | None:
+        """``used_bytes`` and ``free_bytes``, either of them None when unknown."""
+        ...
+
+    def thumbnail(self, remote_path: str) -> tuple[bytes, str] | None:
+        """A stored file's preview image and its media type."""
+        ...
+
+
+@runtime_checkable
+class TemperatureControl(Protocol):
+    """A driver that sets heater targets itself (Bambu's client has its own methods)."""
+
+    state: PrinterState
+
+    def set_temperature(self, heater: str, target: int) -> bool:
+        """``heater`` is ``nozzle``, ``bed`` or ``chamber``; returns False for one it lacks."""
+        ...
+
+
+@runtime_checkable
+class HeaterControl(Protocol):
+    """A driver that reports each heater (``state.heaters``) and sets any of them.
+
+    For printers with more than a nozzle, a bed and a chamber: several print
+    heads, a bed in zones. ``heater_id`` is an ``id`` from ``state.heaters``.
+    """
+
+    state: PrinterState
+
+    def set_heater(self, heater_id: str, target: int) -> bool: ...
+
+
+@runtime_checkable
+class FanControl(Protocol):
+    """A driver that reports each fan (``state.fans``) and sets the ones it can."""
+
+    state: PrinterState
+
+    def set_fan(self, fan_id: str, percent: int) -> bool: ...
+
+
+@runtime_checkable
+class GcodeControl(Protocol):
+    """A driver that runs G-code it is given: homing and jogging use it.
+
+    Blocking; True once the printer runs it (homing may go on for minutes).
+    """
+
+    state: PrinterState
+
+    def send_gcode(self, gcode: str) -> bool: ...
+
+
+@runtime_checkable
+class ObjectSkipping(Protocol):
+    """A driver that fills ``state.printable_objects`` and leaves objects out of the running print."""
+
+    state: PrinterState
+
+    def skip_objects(self, object_ids: list[int]) -> bool: ...
+
+
+@runtime_checkable
+class MachineActions(Protocol):
+    """Things to run on an idle printer: calibrations, restarts, the printer's macros.
+
+    ``machine_actions`` lists them as dicts with ``id``, ``kind``, ``name``,
+    ``description``, ``needs_idle`` (moves the printer, so not while printing)
+    and ``available`` (it can run now).
+    """
+
+    def machine_actions(self) -> list[dict]: ...
+
+    def run_machine_action(self, action_id: str) -> bool: ...
+
+
+@runtime_checkable
+class FilamentSensorControl(Protocol):
+    """A driver whose filament sensors (``state.filament_sensors``) can be switched off and on."""
+
+    state: PrinterState
+
+    def set_filament_sensor(self, sensor_id: str, enabled: bool) -> bool: ...
 
 
 @runtime_checkable
@@ -164,3 +313,9 @@ class PrinterDriver(Protocol):
 
     @property
     def logging_enabled(self) -> bool: ...
+
+
+# A driver may also have a ``capabilities`` attribute: a ``PrinterCapabilities``
+# from what the connected printer reported (its objects list, say), or None
+# until it knows. ``PrinterManager.get_capabilities`` prefers it to the
+# model-based answer of ``DriverSpec.capabilities``.

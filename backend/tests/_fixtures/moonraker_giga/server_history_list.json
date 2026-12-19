@@ -1,0 +1,52 @@
+{
+  "result": {
+    "count": 68,
+    "jobs": [
+      {
+        "end_time": 1797407859.7399871,
+        "filament_used": 791859.4709101149,
+        "filename": "Bracket_x12_EOGiga1_0.6_PLA_0.3_1d15h37m.gcode",
+        "metadata": {
+          "size": 45012134,
+          "modified": 1797265233.5960002
+        },
+        "print_duration": 142105.96860522,
+        "status": "completed",
+        "start_time": 1797265409.3522382,
+        "total_duration": 142450.415360134,
+        "job_id": "000043",
+        "exists": true
+      },
+      {
+        "end_time": 1796980782.8402,
+        "filament_used": 137972.44750003237,
+        "filename": "EOGiga1_0.6_panel_Elegoo PLA _0.3_7h29m.gcode",
+        "metadata": {
+          "size": 9868595,
+          "modified": 1796953452.9311588
+        },
+        "print_duration": 26947.111956350505,
+        "status": "completed",
+        "start_time": 1796953489.0999892,
+        "total_duration": 27293.797803603113,
+        "job_id": "000042",
+        "exists": true
+      },
+      {
+        "end_time": 1796270378.570767,
+        "filament_used": 1004116.7579699645,
+        "filename": "EOGiga1_0.6_crate_x6_Elegoo PLA _0.3_2d3h44m.gcode",
+        "metadata": {
+          "size": 76833338,
+          "modified": 1796073014.1027389
+        },
+        "print_duration": 197022.41322315484,
+        "status": "completed",
+        "start_time": 1796073023.2640936,
+        "total_duration": 197355.26113185287,
+        "job_id": "000041",
+        "exists": true
+      }
+    ]
+  }
+}

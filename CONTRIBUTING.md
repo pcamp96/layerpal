@@ -2,7 +2,7 @@
 
 Thanks for your interest in LayerPal. This page explains how to set up a development copy and get a change merged.
 
-**Own a printer LayerPal doesn't support yet?** That's the contribution LayerPal needs most. Prusa, Elegoo, Klipper and Moonraker, Creality, Snapmaker, Anker and every other brand get in through a driver written by someone who owns one. See [Adding a printer brand](#adding-a-printer-brand).
+**Own a printer LayerPal doesn't support yet?** That's the contribution LayerPal needs most. Prusa, the Elegoo Centauri, Creality, Snapmaker, Anker and every other brand get in through a driver written by someone who owns one. See [Adding a printer brand](#adding-a-printer-brand).
 
 LayerPal is a fork of [Bambuddy](https://github.com/maziggy/bambuddy). Most of its code comes from upstream and is merged in regularly. If your change fixes something that also affects Bambuddy and isn't about other printer brands, consider sending it to Bambuddy instead; it will reach LayerPal with the next merge.
 

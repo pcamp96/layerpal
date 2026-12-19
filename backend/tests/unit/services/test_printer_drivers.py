@@ -2,24 +2,33 @@
 
 from dataclasses import dataclass, field
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from pydantic import ValidationError
 
 from backend.app.schemas.printer import PrinterCreate
 from backend.app.services.bambu_mqtt import BambuMQTTClient, PrinterState
-from backend.app.services.flashforge_local import FlashForgeLocalClient
+from backend.app.services.flashforge_local import FlashForgeFiles, FlashForgeLocalClient
+from backend.app.services.klipper_hardware import discover
+from backend.app.services.klipper_local import KlipperLocalClient
 from backend.app.services.printer_drivers import (
     DEFAULT_VENDOR,
+    CameraSource,
     ConnectionSettings,
     DriverSpec,
     PrinterCallbacks,
     PrinterCapabilities,
     PrinterDriver,
+    PrinterFiles,
     available_vendors,
+    camera_source_at,
+    driver_spec_at,
+    forget_printer_address,
     get_driver_spec,
     is_known_vendor,
+    note_printer_address,
+    printer_files_at,
     register_driver,
     registry,
     vendor_of,
@@ -330,3 +339,222 @@ class TestFlashForgeDriver:
         assert manager.get_flashforge_client(5) is client
         assert manager.get_driver(5) is client
         assert manager.get_client(5) is None
+
+
+class TestKlipperDriver:
+    def test_registered_with_what_the_add_printer_form_needs(self):
+        spec = get_driver_spec("klipper")
+        assert spec.display_name == "Klipper (Moonraker)"
+        assert spec.models == ("Elegoo OrangeStorm Giga",)
+        assert spec.other_models is True
+        assert spec.serial_number_required is False
+        assert spec.access_code_required is False
+        assert spec.address_has_port is True
+        assert [s.vendor for s in available_vendors()][:3] == ["bambu", "flashforge", "klipper"]
+
+    def test_client_meets_the_protocol(self):
+        assert isinstance(KlipperLocalClient("192.0.2.72", "KLIPPER-1"), PrinterDriver)
+
+    def test_create_wires_the_callbacks_it_supports(self):
+        callbacks = PrinterCallbacks(
+            on_state_change=MagicMock(),
+            on_print_start=MagicMock(),
+            on_print_complete=MagicMock(),
+            on_layer_change=MagicMock(),
+            on_bed_temp_update=MagicMock(),
+        )
+        driver = get_driver_spec("klipper").create(
+            ConnectionSettings("192.0.2.72:7125", "KLIPPER-1", "", "Elegoo OrangeStorm Giga"), callbacks
+        )
+        assert isinstance(driver, KlipperLocalClient)
+        assert driver.on_print_start is callbacks.on_print_start
+        assert driver.on_print_complete is callbacks.on_print_complete
+        assert driver.moonraker.port == 7125
+
+    def test_the_giga_can_do_what_its_firmware_can(self):
+        caps = get_driver_spec("klipper").capabilities("Elegoo OrangeStorm Giga")
+        assert caps.start_print and caps.stop_print and caps.pause_resume
+        assert caps.set_temperatures and caps.chamber_light and caps.print_speed and caps.camera
+        assert caps.file_upload and caps.file_list and caps.file_download and caps.file_delete
+        # Homing and jogging, a firmware restart for errors, calibrations and macros.
+        assert caps.motion and caps.send_gcode and caps.clear_errors and caps.machine_actions
+        # No chamber heater, no filament changer, nothing Bambu-only.
+        assert not caps.chamber_temperature
+        assert not caps.multi_material
+        # Fans and object skipping depend on what the printer reports once connected.
+        assert not caps.fan_control
+        assert not caps.skip_objects
+
+    def test_the_light_of_another_model_depends_on_the_printer(self):
+        from backend.app.services.printer_drivers.klipper import capabilities
+
+        assert capabilities("Some Voron").chamber_light is False
+        assert capabilities("Some Voron", has_light=True).chamber_light is True
+
+    def test_a_connected_client_reports_its_own_capabilities(self):
+        manager = PrinterManager()
+        client = KlipperLocalClient("192.0.2.72", "KLIPPER-1", model="Some Voron")
+        client._objects_known = True
+        client._hardware = discover(["output_pin LED", "fan", "exclude_object", "heater_generic chamber"])
+        manager._clients[6] = client
+        manager._vendors[6] = "klipper"
+        manager._models[6] = "Some Voron"
+        caps = manager.get_capabilities(6)
+        assert caps.chamber_light is True
+        assert caps.fan_control is True
+        assert caps.skip_objects is True
+        assert caps.chamber_temperature is True
+
+    def test_files_and_camera(self, monkeypatch):
+        from backend.app.services import klipper_local
+
+        spec = get_driver_spec("klipper")
+        settings = ConnectionSettings("192.0.2.72", "", "key", "Elegoo OrangeStorm Giga")
+        store = spec.files(settings)
+        assert isinstance(store, PrinterFiles)
+        assert store.moonraker.api_key == "key"
+
+        source = CameraSource(stream_url="http://192.0.2.72:80/webcam/?action=stream")
+        monkeypatch.setattr(klipper_local, "klipper_camera_source", lambda address, key: source)
+        assert spec.camera(settings) is source
+
+        second = CameraSource(snapshot_url="http://192.0.2.72:80/webcam2/?action=snapshot", id="bed")
+        seen = {}
+
+        def sources(address, key):
+            seen.update(address=address, key=key)
+            return [source, second]
+
+        monkeypatch.setattr(klipper_local, "klipper_camera_sources", sources)
+        assert spec.cameras(settings) == [source, second]
+        assert seen == {"address": "192.0.2.72", "key": "key"}
+
+    async def test_probe_passes_the_address_and_key(self, monkeypatch):
+        from backend.app.services import klipper_local
+
+        seen = {}
+
+        async def fake_probe(address, key):
+            seen.update(address=address, key=key)
+            return {"success": True, "state": "IDLE", "model": None, "reason": None, "serial_number": "KLIPPER-1"}
+
+        monkeypatch.setattr(klipper_local, "probe_klipper_connection", fake_probe)
+        result = await get_driver_spec("klipper").probe(ConnectionSettings("192.0.2.72:7125", "", "key"))
+        assert result["serial_number"] == "KLIPPER-1"
+        assert seen == {"address": "192.0.2.72:7125", "key": "key"}
+
+
+class TestFlashForgeOnTheContract:
+    def test_files_go_through_the_flashforge_api(self):
+        store = get_driver_spec("flashforge").files(ConnectionSettings("192.168.1.60", "SN1", "code"))
+        assert isinstance(store, PrinterFiles)
+        assert isinstance(store, FlashForgeFiles)
+
+    def test_camera_is_the_mjpeg_port(self):
+        source = get_driver_spec("flashforge").camera(ConnectionSettings("192.168.1.60", "SN1", "code"))
+        assert source == CameraSource(stream_url="http://192.168.1.60:8080/?action=stream")
+
+    def test_bambu_has_neither(self):
+        spec = get_driver_spec("bambu")
+        assert spec.files is None
+        assert spec.camera is None
+        assert spec.cameras is None
+
+    def test_existing_capabilities_are_unchanged(self):
+        """The new flags carry what each brand could already do."""
+        bambu = get_driver_spec("bambu").capabilities("X1C")
+        assert bambu.print_speed and bambu.clear_errors and bambu.file_list and bambu.file_preview
+        flashforge = get_driver_spec("flashforge").capabilities("Creator 5 Pro")
+        assert flashforge.print_speed and flashforge.clear_errors and flashforge.file_list
+        assert not flashforge.file_download and not flashforge.file_delete and not flashforge.file_preview
+
+
+class TestDriverAtAnAddress:
+    @pytest.fixture(autouse=True)
+    def _clean(self):
+        yield
+        for address in ("192.0.2.72", "192.0.2.73", "192.168.1.60"):
+            forget_printer_address(address)
+
+    def test_a_connected_printer_decides(self):
+        note_printer_address("192.0.2.72", "klipper")
+        assert driver_spec_at("192.0.2.72", "Some Voron").vendor == "klipper"
+        forget_printer_address("192.0.2.72")
+        assert driver_spec_at("192.0.2.72", "Some Voron").vendor == "bambu"
+
+    def test_a_model_a_brand_claims(self):
+        assert driver_spec_at("192.0.2.73", "Elegoo OrangeStorm Giga").vendor == "klipper"
+        assert driver_spec_at("192.168.1.60", "FlashForge Creator 5 Pro").vendor == "flashforge"
+        assert driver_spec_at("192.0.2.73", "X1C").vendor == "bambu"
+
+    def test_a_flashforge_row_stored_as_bambu(self):
+        note_printer_address("192.168.1.60", "bambu")
+        assert driver_spec_at("192.168.1.60", "Creator5Pro").vendor == "flashforge"
+
+    def test_files_and_camera_at_an_address(self):
+        note_printer_address("192.0.2.72", "klipper")
+        assert isinstance(printer_files_at("192.0.2.72", ""), PrinterFiles)
+        assert printer_files_at("192.0.2.73", "code", "X1C") is None
+        assert camera_source_at("192.0.2.73", "code", "X1C") is None
+
+    async def test_the_manager_notes_an_address_and_keeps_it_offline(self, monkeypatch):
+        """A printer in Maintenance Mode is disconnected, but its files still go to its driver."""
+        manager = PrinterManager()
+        printer = _printer(vendor="klipper", printer_id=11)
+        printer.ip_address = "192.0.2.72"
+        printer.model = "Some Voron"
+        monkeypatch.setattr(KlipperLocalClient, "connect", lambda self: None)
+        monkeypatch.setattr("backend.app.services.printer_manager.asyncio.sleep", AsyncMock())
+        await manager.connect_printer(printer)
+        assert driver_spec_at("192.0.2.72").vendor == "klipper"
+        manager.disconnect_printer(11)
+        assert driver_spec_at("192.0.2.72").vendor == "klipper"
+
+    async def test_startup_notes_every_printer(self, monkeypatch):
+        from backend.app.services import printer_manager as pm_module
+
+        rows = MagicMock()
+        rows.all.return_value = [("192.0.2.72", "klipper"), ("192.0.2.73", None)]
+        active = MagicMock()
+        active.scalars.return_value.all.return_value = []
+        db = MagicMock()
+        db.execute = AsyncMock(side_effect=[rows, active])
+        await pm_module.init_printer_connections(db)
+        assert driver_spec_at("192.0.2.72").vendor == "klipper"
+        assert driver_spec_at("192.0.2.73").vendor == "bambu"
+
+
+class TestPrinterCreateDriverRequirements:
+    def test_a_klipper_printer_needs_only_its_address(self):
+        printer = PrinterCreate(name="Giga", ip_address="192.0.2.72", vendor="klipper")
+        assert printer.serial_number == ""
+        assert printer.access_code == ""
+
+    def test_a_klipper_address_may_have_a_port(self):
+        assert (
+            PrinterCreate(name="Giga", ip_address="192.0.2.72:7125", vendor="klipper").ip_address == "192.0.2.72:7125"
+        )
+
+    def test_a_klipper_api_key(self):
+        key = "0123456789abcdef0123456789abcdef"
+        assert PrinterCreate(name="Giga", ip_address="192.0.2.72", vendor="klipper", access_code=key).access_code == key
+        with pytest.raises(ValidationError, match="at most 64"):
+            PrinterCreate(name="Giga", ip_address="192.0.2.72", vendor="klipper", access_code="k" * 65)
+
+    def test_the_giga_without_a_brand_is_klipper(self):
+        printer = PrinterCreate(name="Giga", ip_address="192.0.2.72", model="Elegoo OrangeStorm Giga")
+        assert printer.vendor == "klipper"
+
+    def test_a_bambu_printer_still_needs_a_serial_and_code(self):
+        with pytest.raises(ValidationError, match="serial_number is required"):
+            PrinterCreate(name="P", ip_address="192.168.1.2", access_code="12345678")
+        with pytest.raises(ValidationError, match="access_code is required"):
+            PrinterCreate(name="P", ip_address="192.168.1.2", serial_number="01P00A000000000")
+
+    def test_a_bambu_code_is_still_at_most_20(self):
+        with pytest.raises(ValidationError, match="at most 20"):
+            PrinterCreate(name="P", ip_address="192.168.1.2", serial_number="01P00A000000000", access_code="c" * 21)
+
+    def test_a_bambu_address_takes_no_port(self):
+        with pytest.raises(ValidationError, match="port"):
+            PrinterCreate(name="P", ip_address="192.168.1.2:8883", serial_number="01P00A000000000", access_code="x")

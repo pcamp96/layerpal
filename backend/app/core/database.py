@@ -6365,6 +6365,11 @@ async def _run_migrations(conn):
         "AND REPLACE(UPPER(model), ' ', '') LIKE '%CREATOR5PRO%'",
     )
 
+    # Migration (LayerPal): room for a Moonraker API key (32 characters) as a
+    # Klipper printer's access code. SQLite ignores VARCHAR sizes.
+    if not is_sqlite():
+        await _safe_execute(conn, "ALTER TABLE printers ALTER COLUMN access_code TYPE VARCHAR(64)")
+
     # Migration (LayerPal): plate tags, the per-printer secret behind the QR
     # and NFC stickers that release the plate-clear gate.
     await _safe_execute(conn, "ALTER TABLE printers ADD COLUMN plate_tag_token VARCHAR(64)")

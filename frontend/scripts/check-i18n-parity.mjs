@@ -145,6 +145,7 @@ function isAlwaysAllowedIdentical(value) {
 // German loanwords / cognates from English are extensive. Most short technical
 // UI labels are identical in DE. List below curates the legitimate ones.
 const DE_COGNATES = [
+  'Zone {{n}}',  // Klipper bed zones and printer macros: the same word in this language
   'Slot {{slot}}',  // #3892 drying popover: "Slot" is the DE term
   'Slot {{n}}',  // #3901 mixed-filament recipe, a component missing from the plate — "Slot" is the DE term too
   'Tag: {{tag}}', 'Original:', 'URL *', 'Name (A-Z)', 'Name (Z-A)',  // #3638: same in this language
@@ -193,6 +194,7 @@ const DE_COGNATES = [
 
 // French cognates — many UI labels overlap with English exactly.
 const FR_COGNATES = [
+  'Zone {{n}}', 'Macros',  // Klipper bed zones and printer macros: the same word in this language
   '{{count}} archive', '{{count}} archives', '(inactive)', 'URL *', '{{count}} tag', '{{count}} tags', 'Photo {{number}}', 'Timelapse', 'Images ({{count}})',  // #3638: same in this language
   'Application', 'Backend',  // #3631: same word in this language
   'A4 (210 × 297 mm)',  // #3296 page size name in the custom label sheet form — ISO name and metric size, written the same
@@ -307,6 +309,7 @@ const JA_COGNATES = [
 
 // Portuguese (BR) cognates.
 const PT_BR_COGNATES = [
+  'Macros',  // Klipper bed zones and printer macros: the same word in this language
   'Slot {{slot}}', '{{spool}} (slot {{slot}})',  // #3892 drying popover: "slot" is the pt-BR term in this app
   'Slot {{n}}',  // #3901 mixed-filament recipe, a component missing from the plate — "Slot" is the PT-BR term too
   'Original:', 'URL *', '{{count}} tag', '{{count}} tags',  // #3638: same in this language
@@ -393,6 +396,7 @@ const KO_COGNATES = [
 
 // Spanish cognates — words/phrases that are genuinely identical in Spanish.
 const ES_COGNATES = [
+  'Macros',  // Klipper bed zones and printer macros: the same word in this language
   'Plan: {{plan}}',  // 3D Filament Profiles account plan (#2981) — same word
   'WiFi: {{signal}} dBm - {{strength}}', '{{count}} error', 'Original:', 'URL *', 'ERROR: {{error}}',  // #3638: same in this language
   'Personal', 'total: {{cost}}', 'Backend', 'Kernel',  // #3631: same word in this language
@@ -501,6 +505,8 @@ const UK_COGNATES = [
 // are used untranslated by Dutch slicer users. Each entry below was
 // checked individually against the Dutch translation in #2891.
 const NL_COGNATES = [
+  'Camera {{n}}',  // the camera picker: the same word in Dutch
+  'Zone {{n}}',  // Klipper bed zones and printer macros: the same word in this language
   'Later', '{{count}}d',  // #3892 drying popover: "later" is Dutch; d for dag
   'Slot {{n}}',  // #3901 mixed-filament recipe, a component missing from the plate — "Slot" is the NL term too
   '{{day}} {{hour}}: {{count}} print', '{{day}} {{hour}}: {{count}} prints', 'AMS {{amsId}} T{{trayId}} · Printer #{{printerId}}', 'Tag: {{tag}}', 'Printer {{id}}', 'URL *', '{{count}} tag', '{{count}} tags', 'Cache', '~{{weight}}g filament', '{{date}}: {{count}} print', '{{date}}: {{count}} prints',  // #3638: same in this language

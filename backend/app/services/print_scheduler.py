@@ -5069,8 +5069,11 @@ class PrintScheduler:
                 printers_busy.append(printer.name)
                 continue
 
+            # A printer that reports no loaded filament prints what is loaded: no filament checks.
+            no_changer = self._without_filament_changer(printer.id)
+
             # Validate filament compatibility if required types are specified
-            if required_filament_types:
+            if required_filament_types and not no_changer:
                 missing = self._get_missing_filament_types(printer.id, required_filament_types)
                 if missing:
                     # When force_overrides are present, enrich missing entries with color info
@@ -5094,7 +5097,7 @@ class PrintScheduler:
                     continue
 
             # Force color match: ALL flagged slots must have an exact type+color match
-            if force_overrides:
+            if force_overrides and not no_changer:
                 missing_colors, missing_colors_todo = force_misses(printer.id)
                 if missing_colors:
                     printers_missing_filament.append((printer.name, missing_colors))
@@ -5123,7 +5126,7 @@ class PrintScheduler:
                     continue
 
             # If preference-only overrides exist, rank by color matches (existing behaviour)
-            if pref_overrides:
+            if pref_overrides and not no_changer:
                 color_matches = self._count_override_color_matches(printer.id, pref_overrides)
                 if color_matches > 0:
                     candidates.append((printer.id, color_matches))
@@ -5397,6 +5400,8 @@ class PrintScheduler:
             List of ``("TYPE (color)", override)`` pairs for unmatched slots (empty list means all match);
             the override is the exact one that wrote the text (#3590, #3615).
         """
+        if self._without_filament_changer(printer_id):
+            return []
         if raw_data is None:
             status = printer_manager.get_status(printer_id)
             if not status:
@@ -5445,6 +5450,22 @@ class PrintScheduler:
                 missing.append((f"{o_type} ({color_label})", o))
         return missing
 
+    @staticmethod
+    def _without_filament_changer(printer_id: int) -> bool:
+        """A printer that reports no loaded filament: it prints whatever is loaded.
+
+        Filament checks have nothing to compare a job against on it, and it
+        gets no tray mapping. Decided by the driver's capabilities
+        (``filament_status``), so Bambu and FlashForge printers, with or
+        without a filament changer, are checked as before.
+        """
+        caps = printer_manager.get_capabilities(printer_id)
+        if caps is None or caps.filament_status or caps.multi_material:
+            return False
+        status = printer_manager.get_status(printer_id)
+        raw = (status.raw_data or {}) if status else {}
+        return not raw.get("ams") and not raw.get("vt_tray")
+
     def _get_missing_filament_types(
         self, printer_id: int, required_types: list[str], raw_data: dict | None = None
     ) -> list[str]:
@@ -5457,6 +5478,8 @@ class PrintScheduler:
         Returns:
             List of missing filament types (empty if all are loaded)
         """
+        if self._without_filament_changer(printer_id):
+            return []
         if raw_data is None:
             status = printer_manager.get_status(printer_id)
             if not status:
@@ -6021,7 +6044,13 @@ class PrintScheduler:
         use would match, on a printer with no AMS, is held instead of failed
         (``_only_blocked_spools_match``); ``_ensure_ams_mapping`` judges the
         rest of the creator's filament scope around this.
+
+        A printer that reports no loaded filament (a Klipper printer) prints what is
+        loaded: it gets no mapping (``_without_filament_changer``).
         """
+        if self._without_filament_changer(printer_id):
+            item.ams_mapping = None
+            return None
         stored_mapping: list | None = None
         if item.ams_mapping:
             try:
@@ -10863,8 +10892,11 @@ class PrintScheduler:
         those, and any printed slot whose remaining amount is unknown, count
         as short instead: releasing a held job starts it with nobody asked, so
         it needs the amount on record, not merely nothing against it.
+
+        Never short on a printer that reports no loaded filament: there is
+        nothing on record to be short of.
         """
-        if item.skip_filament_check:
+        if item.skip_filament_check or self._without_filament_changer(printer_id):
             return False
         try:
             mapping = await self._compute_ams_mapping_for_printer(db, printer_id, item)
@@ -10884,7 +10916,7 @@ class PrintScheduler:
         The question of ``_filament_short_on`` answered with the slots instead
         of a yes; [] when it is not short or cannot be told. Recording only.
         """
-        if item.skip_filament_check:
+        if item.skip_filament_check or self._without_filament_changer(printer_id):
             return []
         try:
             mapping = await self._compute_ams_mapping_for_printer(db, printer_id, item)
@@ -11117,6 +11149,10 @@ class PrintScheduler:
             )
             return None
 
+        # No loaded filament on record (a Klipper printer): nothing can be short.
+        if item.printer_id and self._without_filament_changer(item.printer_id):
+            return []
+
         try:
             return await compute_deficit_for_queue_item(db, item) or []
         except Exception as e:
@@ -11331,8 +11367,11 @@ class PrintScheduler:
 
         ``None`` is a mapping that resolved nothing. Only a printer that reported
         loaded trays makes that a finding — see ``_block_on_unmatched_filament``
-        on why an empty list is not one.
+        on why an empty list is not one. A printer that reports no loaded
+        filament has no trays to leave anything without.
         """
+        if self._without_filament_changer(printer_id):
+            return []
         if mapping is None:
             status = printer_manager.get_status(printer_id)
             if status is None or not self._build_loaded_filaments(status):

@@ -6125,7 +6125,8 @@ async def on_print_start(printer_id: int, data: dict):
                             f"[PLATE CHECK] Objects detected on plate for printer {printer_id}! "
                             f"Confidence: {plate_result.confidence:.0%}, Diff: {plate_result.difference_percent:.1f}%"
                         )
-                        pause_client = printer_manager.get_client(printer_id)
+                        # Any brand's driver pauses (pause_print is in the driver contract).
+                        pause_client = printer_manager.get_driver(printer_id)
                         if pause_client:
                             pause_client.pause_print()
                             logger.info("[PLATE CHECK] Print paused for printer %s", printer_id)

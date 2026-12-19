@@ -823,3 +823,56 @@ def upload_flashforge_file(
         logger.warning("FlashForge upload returned non-success response for %s: %s", ip_address, payload)
         return False
     return True
+
+
+class FlashForgeFiles:
+    """FlashForge's file storage as a ``PrinterFiles`` store.
+
+    Its LAN API lists and receives files and serves their thumbnails; it
+    cannot send a file back or delete one.
+    """
+
+    def __init__(self, ip_address: str, serial_number: str, access_code: str) -> None:
+        self.ip_address = ip_address
+        self.serial_number = serial_number
+        self.access_code = access_code
+
+    def upload(
+        self,
+        local_path: Path,
+        remote_path: str,
+        progress_callback: Callable[[int, int], None] | None = None,
+    ) -> bool:
+        return upload_flashforge_file(
+            self.ip_address,
+            self.serial_number,
+            self.access_code,
+            local_path,
+            remote_path,
+            progress_callback=progress_callback,
+        )
+
+    def list_files(self, path: str = "/") -> list[dict] | None:
+        return list_flashforge_files(self.ip_address, self.serial_number, self.access_code, path)
+
+    def delete_file(self, remote_path: str) -> bool:
+        logger.info(
+            "FlashForge file deletion is not supported by the known local API for %s (%s)",
+            self.ip_address,
+            remote_path,
+        )
+        return False
+
+    def download_file(self, remote_path: str) -> bytes | None:
+        logger.info(
+            "FlashForge file download is not supported by the known local API for %s (%s)",
+            self.ip_address,
+            remote_path,
+        )
+        return None
+
+    def storage_info(self) -> dict | None:
+        return get_flashforge_storage_info(self.ip_address, self.serial_number, self.access_code)
+
+    def thumbnail(self, remote_path: str) -> tuple[bytes, str] | None:
+        return get_flashforge_gcode_thumbnail(self.ip_address, self.serial_number, self.access_code, remote_path)

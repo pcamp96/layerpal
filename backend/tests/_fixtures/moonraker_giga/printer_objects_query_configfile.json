@@ -1,0 +1,179 @@
+{
+  "result": {
+    "eventtime": 7345.61,
+    "status": {
+      "configfile": {
+        "settings": {
+          "extruder": {
+            "min_temp": 0.0,
+            "max_temp": 330.0,
+            "nozzle_diameter": 1.0,
+            "filament_diameter": 1.75,
+            "min_extrude_temp": 0.0
+          },
+          "heater_bed": {
+            "min_temp": 0.0,
+            "max_temp": 130.0
+          },
+          "heater_generic heater_bed1": {
+            "min_temp": 0.0,
+            "max_temp": 130.0,
+            "gcode_id": "M108"
+          },
+          "heater_generic heater_bed2": {
+            "min_temp": 0.0,
+            "max_temp": 130.0,
+            "gcode_id": "M105"
+          },
+          "heater_generic heater_bed3": {
+            "min_temp": 0.0,
+            "max_temp": 130.0,
+            "gcode_id": "M110"
+          },
+          "output_pin fan1": {
+            "pwm": true,
+            "scale": 255.0,
+            "value": 0.0,
+            "shutdown_value": 0.0
+          },
+          "output_pin caselight": {
+            "pwm": false,
+            "value": 0.0,
+            "shutdown_value": 0.0
+          },
+          "heater_fan heater1fan": {
+            "heater": [
+              "extruder"
+            ],
+            "heater_temp": 50.0,
+            "fan_speed": 1.0
+          },
+          "controller_fan controller_fan1": {
+            "fan_speed": 1.0,
+            "idle_timeout": 3600
+          },
+          "filament_switch_sensor fila": {
+            "pause_on_runout": true,
+            "event_delay": 3.0,
+            "pause_delay": 0.5
+          },
+          "printer": {
+            "kinematics": "cartesian",
+            "max_velocity": 500.0,
+            "max_accel": 5000.0
+          },
+          "stepper_x": {
+            "position_min": -5.0,
+            "position_max": 815.5
+          },
+          "stepper_y": {
+            "position_min": -1.0,
+            "position_max": 805.5
+          },
+          "bed_mesh": {
+            "mesh_min": [
+              16.0,
+              10.0
+            ],
+            "mesh_max": [
+              786.0,
+              767.0
+            ],
+            "probe_count": [
+              10,
+              10
+            ]
+          },
+          "z_tilt": {
+            "z_positions": [
+              [
+                -50.0,
+                400.0
+              ],
+              [
+                980.0,
+                400.0
+              ]
+            ],
+            "points": [
+              [
+                200.0,
+                400.0
+              ],
+              [
+                600.0,
+                400.0
+              ]
+            ]
+          },
+          "probe": {
+            "x_offset": -14.0,
+            "y_offset": -29.5
+          },
+          "gcode_macro g31": {
+            "description": "G-Code macro"
+          },
+          "gcode_macro save_last_file": {
+            "description": "G-Code macro"
+          },
+          "gcode_macro clear_last_file": {
+            "description": "G-Code macro"
+          },
+          "gcode_macro resume_interrupted": {
+            "description": "G-Code macro"
+          },
+          "gcode_macro log_z": {
+            "description": "G-Code macro"
+          },
+          "gcode_macro print_start": {
+            "description": "G-Code macro"
+          },
+          "gcode_macro print_end": {
+            "description": "G-Code macro"
+          },
+          "gcode_macro resume": {
+            "rename_existing": "BASE_RESUME",
+            "description": "G-Code macro"
+          },
+          "gcode_macro cancel_print": {
+            "rename_existing": "BASE_CANCEL_PRINT",
+            "description": "G-Code macro"
+          },
+          "gcode_macro pause": {
+            "rename_existing": "BASE_PAUSE",
+            "description": "G-Code macro"
+          },
+          "gcode_macro m600": {
+            "description": "Pauses the current print."
+          },
+          "gcode_macro m84": {
+            "rename_existing": "M84.1",
+            "description": "G-Code macro"
+          },
+          "gcode_macro m106": {
+            "description": "G-Code macro"
+          },
+          "gcode_macro m107": {
+            "description": "G-Code macro"
+          },
+          "gcode_macro m104": {
+            "rename_existing": "M104.6245197",
+            "description": "G-Code macro"
+          },
+          "gcode_macro m109": {
+            "rename_existing": "M109.6245197",
+            "description": "G-Code macro"
+          },
+          "gcode_macro m140": {
+            "rename_existing": "M140.6245197",
+            "description": "G-Code macro"
+          },
+          "gcode_macro m190": {
+            "rename_existing": "M190.6245197",
+            "description": "G-Code macro"
+          }
+        }
+      }
+    }
+  }
+}

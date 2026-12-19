@@ -15,7 +15,8 @@ class Printer(Base):
     name: Mapped[str] = mapped_column(String(100))
     serial_number: Mapped[str] = mapped_column(String(50), unique=True)
     ip_address: Mapped[str] = mapped_column(String(253))
-    access_code: Mapped[str] = mapped_column(String(20))
+    # Bambu's LAN access code, FlashForge's check code, a Moonraker API key (32 characters) or empty.
+    access_code: Mapped[str] = mapped_column(String(64))
     model: Mapped[str | None] = mapped_column(String(50))
     # Which printer driver talks to this printer ("bambu", "flashforge"...);
     # see services/printer_drivers. Rows from before LayerPal are Bambu.

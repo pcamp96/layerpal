@@ -1545,6 +1545,12 @@ class PrinterState:
     # their unconditional "Chamber Fan" badge — but do not read this as
     # "an exhaust kit is fitted" without also checking the model.
     exhaust_fan_present: bool = False
+    # Printers whose drivers report every heater, fan and filament sensor one by
+    # one (Klipper): dicts shaped as the status API's HeaterStatus, FanStatus and
+    # FilamentSensorStatus. Empty for printers that report the fixed set above.
+    heaters: list = field(default_factory=list)
+    fans: list = field(default_factory=list)
+    filament_sensors: list = field(default_factory=list)
     # Tray change history during current print: [(global_tray_id, layer_num), ...]
     # Used by usage tracker to split filament weight on mid-print tray switch
     tray_change_log: list = field(default_factory=list)

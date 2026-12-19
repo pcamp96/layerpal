@@ -9,6 +9,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from httpx import AsyncClient
 
+from backend.app.services.printer_drivers import CameraSource
+
 
 class TestCameraAPI:
     """Integration tests for /api/v1/printers/{id}/camera/ endpoints."""
@@ -287,7 +289,7 @@ class TestCameraAPI:
         with (
             patch("backend.app.services.camera_diagnose.asyncio.open_connection", new=_tcp_ok),
             patch(
-                "backend.app.services.camera_diagnose.read_flashforge_mjpeg_frame",
+                "backend.app.services.camera_diagnose.read_camera_source_frame",
                 new_callable=AsyncMock,
                 return_value=b"\xff\xd8\xff\xe0frame",
             ),
@@ -438,7 +440,7 @@ class TestCameraAPI:
 
         with (
             patch(
-                "backend.app.api.routes.camera.read_flashforge_mjpeg_frame",
+                "backend.app.api.routes.camera.read_camera_source_frame",
                 new=AsyncMock(return_value=fake_jpeg),
             ) as read_mock,
             patch("backend.app.api.routes.camera.capture_camera_frame", new_callable=AsyncMock) as capture_mock,
@@ -448,7 +450,9 @@ class TestCameraAPI:
         assert response.status_code == 200
         assert response.headers["content-type"] == "image/jpeg"
         assert response.content == fake_jpeg
-        read_mock.assert_awaited_once_with(printer.ip_address, timeout=15.0)
+        read_mock.assert_awaited_once_with(
+            CameraSource(stream_url=f"http://{printer.ip_address}:8080/?action=stream", id="printer"), timeout=15.0
+        )
         capture_mock.assert_not_called()
 
     # ========================================================================
@@ -491,10 +495,11 @@ class TestCameraAPI:
         printer = await printer_factory(model="FlashForge Creator 5 Pro")
         fake_jpeg = b"\xff\xd8\xff\xe0flashforge-stream-frame"
 
-        stream = camera_routes._generate_flashforge_polling_stream(printer.id, printer.ip_address, fps=1)
+        source = CameraSource(stream_url=f"http://{printer.ip_address}:8080/?action=stream")
+        stream = camera_routes._generate_driver_polling_stream(printer.id, source, fps=1)
         try:
             with patch(
-                "backend.app.api.routes.camera.read_flashforge_mjpeg_frame",
+                "backend.app.api.routes.camera.read_camera_source_frame",
                 new=AsyncMock(return_value=fake_jpeg),
             ):
                 frame = await anext(stream)

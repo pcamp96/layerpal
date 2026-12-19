@@ -1,0 +1,28 @@
+{
+  "result": {
+    "dirs": [],
+    "files": [
+      {
+        "filename": "EOGiga1_0.6_3DBenchy_PLA0.3_28m40s.gcode",
+        "modified": 1740522942.4327767,
+        "size": 1266500,
+        "permissions": "rw"
+      },
+      {
+        "filename": "Bracket_x12_EOGiga1_0.6_PLA_0.3_1d15h37m.gcode",
+        "modified": 1797265233.5960002,
+        "size": 45012134,
+        "permissions": "rw"
+      }
+    ],
+    "disk_usage": {
+      "total": 29275979776,
+      "used": 5387440128,
+      "free": 23867465728
+    },
+    "root_info": {
+      "name": "gcodes",
+      "permissions": "rw"
+    }
+  }
+}
