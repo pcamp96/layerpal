@@ -10114,6 +10114,17 @@ export default {
     noCorrelations: '設定と結果の間に明確な相関は見つかりませんでした。',
     needBothOutcomes: '相関分析には成功した印刷と失敗した印刷の両方が必要です。',
   },
+  // Plate tag stickers (QR / NFC) that release a printer's plate-clear gate
+  plateTags: {
+    title: "プレートタグ",
+    titleMany: "プレートタグ",
+    caption: "これをプリンターに貼ってください。QRコードをスキャンするか、同じリンクを書き込んだNFCステッカーをタップすると、プレートが空いていることを確認するページが開き、キュー内の次の印刷を開始できます。LayerPalアプリでもスキャンやNFCステッカーへの書き込みができます。このサーバーにアクセスでき、ステッカーを持っている人は誰でも、このプリンターのプレートをクリアできます。",
+    labelHint: "プレートが空いたらスキャンまたはタップ",
+    copy: "リンクをコピー",
+    replace: "リンクを置き換え",
+    replaceConfirm: "このリンクを置き換えますか？プリンターに貼ってあるステッカーは使えなくなり、印刷し直すか書き込み直す必要があります。",
+    print: "ラベルを印刷",
+  },
   qrCodeModal: {
     title: 'QRコード',
     scanHint: 'スキャンしてこのアーカイブを開く',

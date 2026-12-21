@@ -10123,6 +10123,17 @@ export default {
     noCorrelations: 'No se encontraron correlaciones claras entre los ajustes y los resultados.',
     needBothOutcomes: 'Se necesitan impresiones correctas y fallidas para el análisis de correlación.',
   },
+  // Plate tag stickers (QR / NFC) that release a printer's plate-clear gate
+  plateTags: {
+    title: "Etiqueta de placa",
+    titleMany: "Etiquetas de placa",
+    caption: "Pégala en la impresora. Al escanear el código QR, o al tocar una pegatina NFC grabada con el mismo enlace, se abre una página para confirmar que la placa está libre y que pueda empezar la siguiente impresión de la cola. La app LayerPal también puede escanearla y grabar pegatinas NFC. Cualquiera que pueda acceder a este servidor y tenga la pegatina puede liberar la placa de esta impresora.",
+    labelHint: "Escanea o toca cuando la placa esté libre",
+    copy: "Copiar enlace",
+    replace: "Reemplazar enlace",
+    replaceConfirm: "¿Reemplazar este enlace? Las pegatinas que ya están en la impresora dejarán de funcionar y habrá que volver a imprimirlas o grabarlas.",
+    print: "Imprimir etiquetas",
+  },
   qrCodeModal: {
     title: 'Código QR',
     scanHint: 'Escanee para abrir este archivo',

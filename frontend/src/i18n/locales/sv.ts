@@ -10197,6 +10197,17 @@ errors: {
     noCorrelations: 'Inga tydliga samband hittades mellan inställningar och resultat.',
     needBothOutcomes: 'Sambandsanalys kräver både lyckade och misslyckade utskrifter.',
   },
+  // Plate tag stickers (QR / NFC) that release a printer's plate-clear gate
+  plateTags: {
+    title: "Plattagg",
+    titleMany: "Plattaggar",
+    caption: "Sätt den här på skrivaren. Om man skannar QR-koden, eller trycker på ett NFC-klistermärke med samma länk, öppnas en sida där man bekräftar att plattan är tom så att nästa utskrift i kön kan starta. LayerPal-appen kan också skanna den och skriva NFC-klistermärken. Alla som når den här servern och har klistermärket kan frigöra den här skrivarens platta.",
+    labelHint: "Skanna eller tryck när plattan är tom",
+    copy: "Kopiera länk",
+    replace: "Ersätt länk",
+    replaceConfirm: "Ersätta den här länken? Klistermärken som redan sitter på skrivaren slutar fungera och måste skrivas ut eller skrivas om.",
+    print: "Skriv ut etiketter",
+  },
   qrCodeModal: {
     title: 'QR-kod',
     scanHint: 'Skanna för att öppna detta arkiv',

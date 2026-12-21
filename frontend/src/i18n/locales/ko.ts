@@ -9738,6 +9738,17 @@ export default {
     noCorrelations: '설정과 결과 사이에 뚜렷한 상관관계가 없습니다.',
     needBothOutcomes: '상관관계 분석을 하려면 성공한 인쇄와 실패한 인쇄가 모두 필요합니다.',
   },
+  // Plate tag stickers (QR / NFC) that release a printer's plate-clear gate
+  plateTags: {
+    title: "플레이트 태그",
+    titleMany: "플레이트 태그",
+    caption: "이것을 프린터에 붙이세요. QR 코드를 스캔하거나 같은 링크가 기록된 NFC 스티커를 탭하면 플레이트가 비었는지 확인하는 페이지가 열려 대기열의 다음 출력을 시작할 수 있습니다. LayerPal 앱으로도 스캔하고 NFC 스티커에 기록할 수 있습니다. 이 서버에 접근할 수 있고 스티커를 가진 사람은 누구나 이 프린터의 플레이트를 비움 처리할 수 있습니다.",
+    labelHint: "플레이트가 비면 스캔하거나 탭하세요",
+    copy: "링크 복사",
+    replace: "링크 교체",
+    replaceConfirm: "이 링크를 교체할까요? 이미 프린터에 붙은 스티커는 더 이상 작동하지 않으며 다시 인쇄하거나 다시 기록해야 합니다.",
+    print: "라벨 인쇄",
+  },
   qrCodeModal: {
     title: 'QR 코드',
     scanHint: '스캔하여 이 아카이브 열기',

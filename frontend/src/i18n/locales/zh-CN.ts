@@ -10098,6 +10098,17 @@ export default {
     noCorrelations: '未发现设置与结果之间的明显关联。',
     needBothOutcomes: '关联分析需要同时包含成功和失败的打印。',
   },
+  // Plate tag stickers (QR / NFC) that release a printer's plate-clear gate
+  plateTags: {
+    title: "打印板标签",
+    titleMany: "打印板标签",
+    caption: "把它贴在打印机上。扫描二维码，或轻触写入了同一链接的 NFC 贴纸，会打开一个页面，用于确认打印板已清空，以便队列中的下一个打印任务开始。LayerPal 应用也可以扫描它并写入 NFC 贴纸。任何能访问此服务器并持有该贴纸的人都可以清空这台打印机的打印板状态。",
+    labelHint: "打印板清空后扫描或轻触",
+    copy: "复制链接",
+    replace: "替换链接",
+    replaceConfirm: "要替换此链接吗？已贴在打印机上的贴纸将失效，需要重新打印或重新写入。",
+    print: "打印标签",
+  },
   qrCodeModal: {
     title: '二维码',
     scanHint: '扫描以打开此归档',

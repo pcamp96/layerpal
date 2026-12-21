@@ -10168,6 +10168,17 @@ export default {
     noCorrelations: 'Nie znaleziono wyraźnych korelacji między ustawieniami a wynikami.',
     needBothOutcomes: 'Analiza korelacji wymaga zarówno udanych, jak i nieudanych wydruków.',
   },
+  // Plate tag stickers (QR / NFC) that release a printer's plate-clear gate
+  plateTags: {
+    title: "Etykieta płyty",
+    titleMany: "Etykiety płyty",
+    caption: "Naklej to na drukarkę. Zeskanowanie kodu QR lub dotknięcie naklejki NFC z tym samym linkiem otwiera stronę, na której potwierdzasz, że płyta jest pusta, aby mógł ruszyć kolejny wydruk z kolejki. Aplikacja LayerPal też może ją zeskanować i zapisywać naklejki NFC. Każdy, kto ma dostęp do tego serwera i naklejkę, może zwolnić płytę tej drukarki.",
+    labelHint: "Zeskanuj lub dotknij, gdy płyta jest pusta",
+    copy: "Kopiuj link",
+    replace: "Zastąp link",
+    replaceConfirm: "Zastąpić ten link? Naklejki, które już są na drukarce, przestaną działać i trzeba będzie je wydrukować lub zapisać ponownie.",
+    print: "Drukuj etykiety",
+  },
   qrCodeModal: {
     title: 'Kod QR',
     scanHint: 'Zeskanuj, aby otworzyć to archiwum',

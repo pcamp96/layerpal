@@ -10101,6 +10101,17 @@ export default {
     noCorrelations: 'Aucune corrélation claire trouvée entre les paramètres et les résultats.',
     needBothOutcomes: 'Il faut des impressions réussies et échouées pour l\'analyse de corrélation.',
   },
+  // Plate tag stickers (QR / NFC) that release a printer's plate-clear gate
+  plateTags: {
+    title: "Étiquette de plateau",
+    titleMany: "Étiquettes de plateau",
+    caption: "Collez-la sur l’imprimante. Scanner le QR code, ou toucher un autocollant NFC écrit avec le même lien, ouvre une page pour confirmer que le plateau est libre afin que l’impression suivante de la file puisse démarrer. L’app LayerPal peut aussi la scanner et écrire des autocollants NFC. Toute personne qui peut joindre ce serveur et possède l’autocollant peut libérer le plateau de cette imprimante.",
+    labelHint: "Scannez ou touchez quand le plateau est libre",
+    copy: "Copier le lien",
+    replace: "Remplacer le lien",
+    replaceConfirm: "Remplacer ce lien ? Les autocollants déjà sur l’imprimante cesseront de fonctionner et devront être réimprimés ou réécrits.",
+    print: "Imprimer les étiquettes",
+  },
   qrCodeModal: {
     title: 'QR code',
     scanHint: 'Scannez pour ouvrir cette archive',

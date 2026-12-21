@@ -10169,6 +10169,17 @@ export default {
     noCorrelations: 'No clear correlations found between settings and outcomes.',
     needBothOutcomes: 'Need both successful and failed prints for correlation analysis.',
   },
+  // Plate tag stickers (QR / NFC) that release a printer's plate-clear gate
+  plateTags: {
+    title: "Plate tag",
+    titleMany: "Plate tags",
+    caption: "Stick this on the printer. Scanning the QR code, or tapping an NFC sticker written with the same link, opens a page to confirm the plate is clear so the next queued print can start. The LayerPal app can scan it and write NFC stickers too. Anyone who can reach this server and has the sticker can clear this printer’s plate.",
+    labelHint: "Scan or tap when the plate is clear",
+    copy: "Copy link",
+    replace: "Replace link",
+    replaceConfirm: "Replace this link? Stickers already on the printer stop working and need to be reprinted or rewritten.",
+    print: "Print labels",
+  },
   qrCodeModal: {
     title: 'QR Code',
     scanHint: 'Scan to open this archive',

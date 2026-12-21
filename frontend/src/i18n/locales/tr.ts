@@ -10042,6 +10042,17 @@ export default {
     noCorrelations: 'Ayarlar ile sonuçlar arasında belirgin bir ilişki bulunamadı.',
     needBothOutcomes: 'İlişki analizi için hem başarılı hem de başarısız baskılar gerekir.',
   },
+  // Plate tag stickers (QR / NFC) that release a printer's plate-clear gate
+  plateTags: {
+    title: "Tabla etiketi",
+    titleMany: "Tabla etiketleri",
+    caption: "Bunu yazıcıya yapıştırın. QR kodu taramak veya aynı bağlantı yazılmış bir NFC etiketine dokunmak, tablanın boş olduğunu onaylayacağınız bir sayfa açar; böylece kuyruktaki sonraki baskı başlayabilir. LayerPal uygulaması da tarayabilir ve NFC etiketlerine yazabilir. Bu sunucuya erişebilen ve etikete sahip olan herkes bu yazıcının tablasını boşaltılmış olarak işaretleyebilir.",
+    labelHint: "Tabla boşaldığında tarayın veya dokunun",
+    copy: "Bağlantıyı kopyala",
+    replace: "Bağlantıyı değiştir",
+    replaceConfirm: "Bu bağlantı değiştirilsin mi? Yazıcıdaki mevcut etiketler çalışmayı bırakır ve yeniden basılmaları ya da yazılmaları gerekir.",
+    print: "Etiketleri yazdır",
+  },
   qrCodeModal: {
     title: 'QR Kodu',
     scanHint: 'Bu arşivi açmak için tarayın',

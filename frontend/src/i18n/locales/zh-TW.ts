@@ -10098,6 +10098,17 @@ export default {
     noCorrelations: '未發現設定與結果之間有明顯關聯。',
     needBothOutcomes: '關聯分析需要同時包含成功與失敗的列印。',
   },
+  // Plate tag stickers (QR / NFC) that release a printer's plate-clear gate
+  plateTags: {
+    title: "列印板標籤",
+    titleMany: "列印板標籤",
+    caption: "把它貼在印表機上。掃描 QR 碼，或輕觸寫入了同一連結的 NFC 貼紙，會開啟一個頁面，用於確認列印板已清空，讓佇列中的下一個列印工作開始。LayerPal 應用程式也能掃描它並寫入 NFC 貼紙。任何能連到此伺服器並持有該貼紙的人，都能將這台印表機的列印板標記為已清空。",
+    labelHint: "列印板清空後掃描或輕觸",
+    copy: "複製連結",
+    replace: "取代連結",
+    replaceConfirm: "要取代此連結嗎？已貼在印表機上的貼紙將失效，需要重新列印或重新寫入。",
+    print: "列印標籤",
+  },
   qrCodeModal: {
     title: 'QR 碼',
     scanHint: '掃描以開啟此歸檔',

@@ -10166,6 +10166,17 @@ export default {
     noCorrelations: 'Geen duidelijke verbanden gevonden tussen instellingen en resultaten.',
     needBothOutcomes: 'Voor een verbandanalyse zijn zowel geslaagde als mislukte prints nodig.',
   },
+  // Plate tag stickers (QR / NFC) that release a printer's plate-clear gate
+  plateTags: {
+    title: "Plaattag",
+    titleMany: "Plaattags",
+    caption: "Plak dit op de printer. Door de QR-code te scannen, of een NFC-sticker met dezelfde link aan te tikken, open je een pagina om te bevestigen dat de plaat leeg is, zodat de volgende print in de wachtrij kan starten. De LayerPal-app kan hem ook scannen en NFC-stickers beschrijven. Iedereen die deze server kan bereiken en de sticker heeft, kan de plaat van deze printer vrijgeven.",
+    labelHint: "Scan of tik wanneer de plaat leeg is",
+    copy: "Link kopiëren",
+    replace: "Link vervangen",
+    replaceConfirm: "Deze link vervangen? Stickers die al op de printer zitten werken dan niet meer en moeten opnieuw geprint of beschreven worden.",
+    print: "Labels printen",
+  },
   qrCodeModal: {
     title: 'QR-code',
     scanHint: 'Scan om dit archief te openen',

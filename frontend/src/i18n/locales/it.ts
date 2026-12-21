@@ -10100,6 +10100,17 @@ export default {
     noCorrelations: 'Nessuna correlazione chiara trovata tra impostazioni e risultati.',
     needBothOutcomes: 'Servono sia stampe riuscite che fallite per l\'analisi di correlazione.',
   },
+  // Plate tag stickers (QR / NFC) that release a printer's plate-clear gate
+  plateTags: {
+    title: "Etichetta piatto",
+    titleMany: "Etichette piatto",
+    caption: "Attaccala sulla stampante. Scansionando il codice QR, o toccando un adesivo NFC scritto con lo stesso link, si apre una pagina per confermare che il piatto è libero, così la prossima stampa in coda può partire. Anche l’app LayerPal può scansionarla e scrivere adesivi NFC. Chiunque possa raggiungere questo server e abbia l’adesivo può liberare il piatto di questa stampante.",
+    labelHint: "Scansiona o tocca quando il piatto è libero",
+    copy: "Copia link",
+    replace: "Sostituisci link",
+    replaceConfirm: "Sostituire questo link? Gli adesivi già sulla stampante smetteranno di funzionare e dovranno essere ristampati o riscritti.",
+    print: "Stampa etichette",
+  },
   qrCodeModal: {
     title: 'Codice QR',
     scanHint: 'Scansiona per aprire questo archivio',

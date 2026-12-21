@@ -103,6 +103,13 @@ _PUBLIC_ROUTES: frozenset[tuple[str, str]] = frozenset(
         # confirmation page and writes nothing; the POST behind it records.
         ("GET", "/api/v1/archives/confirm/{token}/{verdict}"),
         ("POST", "/api/v1/archives/confirm/{token}/{verdict}"),
+        # Plate tag sticker link (QR / NFC) — the per-printer token in the path
+        # is the credential, compared in constant time, and one answer covers
+        # "no printer", "no tag" and "wrong token". Replacing the tag retires
+        # it. The GET renders the page and writes nothing; the POST only
+        # releases that one printer's plate-clear gate.
+        ("GET", "/api/v1/plate/{printer_id}/{token}"),
+        ("POST", "/api/v1/plate/{printer_id}/{token}"),
         # Notification snapshot (#3089) — HA, Bark and Slack fetch it with no
         # session. The filename embeds secrets.token_urlsafe(24) and is the
         # credential; the handler serves only names of that exact shape, younger
