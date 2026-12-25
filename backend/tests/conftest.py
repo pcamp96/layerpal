@@ -8,6 +8,8 @@ import os
 import shutil
 import sqlite3
 import tempfile
+import threading
+import time
 from collections.abc import AsyncGenerator
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -539,13 +541,24 @@ def _sqlite_schema_template() -> sqlite3.Connection:
     return _sqlite_schema["template"]
 
 
-async def _copy_sqlite_schema(engine) -> None:
-    """Give *engine*'s empty in-memory database the models' schema."""
+async def _copy_sqlite_schema(engine) -> threading.Thread:
+    """Give *engine*'s empty in-memory database the models' schema.
+
+    Returns the thread aiosqlite runs the engine's only connection in.
+    """
     template = _sqlite_schema_template()
     async with engine.connect() as conn:
         driver = (await conn.get_raw_connection()).driver_connection
         # On the connection's own thread, like every other use of it.
         await driver._execute(template.backup, driver._conn)
+        return driver._thread
+
+
+async def _wait_for_thread(thread: threading.Thread) -> None:
+    """Wait for *thread* to end, for up to 0.1 s, with the loop still running."""
+    deadline = time.monotonic() + 0.1
+    while thread.is_alive() and time.monotonic() < deadline:
+        await asyncio.sleep(0.001)
 
 
 async def _finish_query_cancellations() -> None:
@@ -642,17 +655,18 @@ async def test_engine():
         await engine.dispose()
         return
 
-    await _copy_sqlite_schema(engine)
+    connection_thread = await _copy_sqlite_schema(engine)
 
     yield engine
     await _release_app_engine()
 
     # Closing its only connection frees the in-memory database, tables included.
     await engine.dispose()
-    # Allow aiosqlite's background thread to finish processing the close
-    # response before the per-function event loop shuts down, preventing
-    # "RuntimeError: Event loop is closed" in call_soon_threadsafe.
-    await asyncio.sleep(0.1)
+    # Let aiosqlite's background thread finish processing the close response
+    # before the per-function event loop shuts down, preventing "RuntimeError:
+    # Event loop is closed" in call_soon_threadsafe. It has usually ended by
+    # now; a fixed pause here was most of a short test's time.
+    await _wait_for_thread(connection_thread)
 
 
 @pytest.fixture
