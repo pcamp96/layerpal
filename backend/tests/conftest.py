@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import shutil
+import sqlite3
 import tempfile
 from collections.abc import AsyncGenerator
 from pathlib import Path
@@ -123,7 +124,9 @@ def _assert_disposable_database(url, source: str) -> None:
 
 
 from httpx import ASGITransport, AsyncClient  # noqa: E402
+from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine  # noqa: E402
+from sqlalchemy.pool import StaticPool  # noqa: E402
 
 # Ensure settings use our env vars - import and override before database import
 from backend.app.core.config import settings  # noqa: E402
@@ -510,6 +513,41 @@ async def _reset_pg_test_schema(conn) -> None:
     await conn.execute(text(_PG_EMPTY_TABLES))
 
 
+# The SQLite counterpart: the schema built once per worker, in an in-memory
+# database that is only ever copied. Copying its pages takes about a
+# millisecond; the create_all and drop_all it replaces took longer than most
+# tests' own work.
+_sqlite_schema: dict[str, object] = {}
+
+
+def _sqlite_schema_template() -> sqlite3.Connection:
+    """An in-memory database holding the models' schema and no rows.
+
+    Rebuilt when a model loaded since adds a table. Tests cannot change it:
+    each works on its own copy.
+    """
+    tables = set(Base.metadata.tables)
+    if _sqlite_schema.get("tables") != tables:
+        # aiosqlite runs each connection in its own thread, and that thread
+        # does the copying. Tests run one at a time, so no two copy at once.
+        template = sqlite3.connect(":memory:", check_same_thread=False)
+        builder = create_engine("sqlite://", creator=lambda: template, poolclass=StaticPool)
+        with builder.begin() as conn:
+            Base.metadata.create_all(conn)
+        _sqlite_schema["template"] = template
+        _sqlite_schema["tables"] = tables
+    return _sqlite_schema["template"]
+
+
+async def _copy_sqlite_schema(engine) -> None:
+    """Give *engine*'s empty in-memory database the models' schema."""
+    template = _sqlite_schema_template()
+    async with engine.connect() as conn:
+        driver = (await conn.get_raw_connection()).driver_connection
+        # On the connection's own thread, like every other use of it.
+        await driver._execute(template.backup, driver._conn)
+
+
 async def _finish_query_cancellations() -> None:
     """Wait for asyncpg to finish cancelling queries in this test's loop.
 
@@ -604,14 +642,12 @@ async def test_engine():
         await engine.dispose()
         return
 
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    await _copy_sqlite_schema(engine)
 
     yield engine
     await _release_app_engine()
 
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
+    # Closing its only connection frees the in-memory database, tables included.
     await engine.dispose()
     # Allow aiosqlite's background thread to finish processing the close
     # response before the per-function event loop shuts down, preventing
