@@ -1,0 +1,16 @@
+{
+  "result": {
+    "state": "ready",
+    "state_message": "Printer is ready",
+    "hostname": "giga",
+    "klipper_path": "/home/mks/klipper",
+    "python_path": "/home/mks/klippy-env/bin/python",
+    "process_id": 2445,
+    "user_id": 1000,
+    "group_id": 1000,
+    "log_file": "/home/mks/klipper_logs/klippy.log",
+    "config_file": "/home/mks/klipper_config/printer.cfg",
+    "software_version": "v0.11.0-303-g67499853-dirty",
+    "cpu_info": "4 core ?"
+  }
+}

@@ -326,6 +326,18 @@ def _terminal_queue_status(state) -> str | None:
     return _TERMINAL_STATE_QUEUE_STATUS.get(getattr(state, "state", None))
 
 
+def _start_waiting(printer_id: int | None) -> bool:
+    """Whether the printer has yet to run the print start it was sent.
+
+    A driver says so with ``start_waiting``. Klipper runs one command at a time,
+    so a start waits for a bed mesh or a heat soak to finish, and then prints:
+    sent again, the job could print twice.
+    """
+    if printer_id is None:
+        return False
+    return getattr(printer_manager.get_driver(printer_id), "start_waiting", False) is True
+
+
 @dataclass
 class _KeepWarmEntry:
     """Per-printer keep-warm state.
@@ -2392,7 +2404,7 @@ class PrintScheduler:
                     seen_printers.add(printer_id)
                     state = printer_manager.get_status(printer_id)
                     status = _terminal_queue_status(state)
-                    if status is None:
+                    if status is None or _start_waiting(printer_id):
                         self._terminal_since.pop(printer_id, None)
                         continue
                     since = self._terminal_since.setdefault(printer_id, now)
@@ -14047,7 +14059,12 @@ class PrintScheduler:
                 stopped_by_user = _cancelled_by_user()
                 failed_from_setup = _failed_from_setup()
                 break
-            refusal = getattr(printer_manager.get_client(printer_id), "last_start_refusal", None)
+            if _start_waiting(printer_id):
+                # Not lost: the printer runs it once it is done with what it is
+                # doing. The window starts when it has answered.
+                deadline = time.monotonic() + timeout
+                continue
+            refusal = getattr(printer_manager.get_driver(printer_id), "last_start_refusal", None)
             if isinstance(refusal, tuple):
                 start_refusal = refusal
                 break

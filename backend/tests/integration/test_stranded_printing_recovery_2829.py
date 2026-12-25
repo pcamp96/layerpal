@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.services.print_scheduler import _STRANDED_PRINTING_GRACE_SECONDS, _terminal_queue_status
+from backend.app.services.printer_manager import printer_manager
 
 pytestmark = pytest.mark.integration
 
@@ -102,6 +103,26 @@ class TestTheSweep:
         await scheduler._close_stranded_printing_items()
 
         assert await self._status_of(db_session, item.id) == "printing"
+
+    async def test_a_start_waiting_behind_another_command_is_not_stranded(
+        self, scheduler, db_session, printer_factory, monkeypatch
+    ):
+        """Klipper reads idle through a bed mesh, and prints once it is done."""
+        printer = await printer_factory()
+        item = await self._item(db_session, printer)
+        manager = "backend.app.services.print_scheduler.printer_manager"
+        client = types.SimpleNamespace(start_waiting=True)
+        monkeypatch.setattr(f"{manager}.get_status", lambda _pid: _state("IDLE"))
+        monkeypatch.setitem(printer_manager._clients, printer.id, client)
+        monkeypatch.setitem(printer_manager._vendors, printer.id, "klipper")
+        monkeypatch.setattr("backend.app.services.print_scheduler._STRANDED_PRINTING_GRACE_SECONDS", 0.0)
+
+        await scheduler._close_stranded_printing_items()
+        assert await self._status_of(db_session, item.id) == "printing"
+
+        client.start_waiting = False
+        await scheduler._close_stranded_printing_items()
+        assert await self._status_of(db_session, item.id) == "cancelled"
 
     async def test_a_row_is_closed_once_the_grace_period_passes(
         self, scheduler, db_session, printer_factory, monkeypatch

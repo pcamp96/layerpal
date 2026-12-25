@@ -5,21 +5,12 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from httpx import AsyncClient
 
-from backend.tests.driver_standin import STANDIN, STANDIN_MODEL, registered_standin
-
 PRINTER = {
     "name": "Vendor Test",
     "serial_number": "00M09A222222222",
     "ip_address": "192.168.1.101",
     "access_code": "12345678",
 }
-
-
-@pytest.fixture(autouse=True)
-def standin_brand():
-    """A brand that needs only an address, as a driver beyond Bambu and FlashForge may."""
-    with registered_standin():
-        yield
 
 
 @pytest.fixture
@@ -54,13 +45,13 @@ async def test_list_vendors(async_client: AsyncClient):
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_a_brand_that_needs_only_an_address(async_client: AsyncClient):
+async def test_klipper_needs_only_an_address(async_client: AsyncClient):
     response = await async_client.get("/api/v1/printers/vendors")
-    standin = next(v for v in response.json() if v["vendor"] == STANDIN)
-    assert standin == {
-        "vendor": STANDIN,
-        "display_name": "Stand-in (HTTP)",
-        "models": [STANDIN_MODEL],
+    klipper = next(v for v in response.json() if v["vendor"] == "klipper")
+    assert klipper == {
+        "vendor": "klipper",
+        "display_name": "Klipper (Moonraker)",
+        "models": ["Elegoo OrangeStorm Giga"],
         "other_models": True,
         "serial_number_required": False,
         "access_code_required": False,
@@ -102,10 +93,10 @@ async def test_create_rejects_unknown_vendor_without_probing(async_client: Async
     probe.assert_not_awaited()
 
 
-BENCH = {"name": "Bench", "ip_address": "192.0.2.72", "vendor": STANDIN, "model": STANDIN_MODEL}
+GIGA = {"name": "Giga", "ip_address": "192.0.2.72", "vendor": "klipper", "model": "Elegoo OrangeStorm Giga"}
 
 
-def _standin_probe(serial_number: str | None = "STANDIN-02005E00534A"):
+def _klipper_probe(serial_number: str | None = "KLIPPER-02005E00534A"):
     return patch(
         "backend.app.services.printer_manager.printer_manager.test_connection",
         new=AsyncMock(
@@ -130,24 +121,24 @@ def no_connect():
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_a_printer_is_stored_under_the_id_it_reports(async_client: AsyncClient, no_connect):
-    with _standin_probe() as probe:
-        response = await async_client.post("/api/v1/printers/", json=BENCH)
+async def test_a_klipper_printer_is_stored_under_the_id_it_reports(async_client: AsyncClient, no_connect):
+    with _klipper_probe() as probe:
+        response = await async_client.post("/api/v1/printers/", json=GIGA)
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["vendor"] == STANDIN
-    assert body["serial_number"] == "STANDIN-02005E00534A"
-    assert body["model"] == STANDIN_MODEL
-    assert probe.await_args.kwargs["vendor"] == STANDIN
+    assert body["vendor"] == "klipper"
+    assert body["serial_number"] == "KLIPPER-02005E00534A"
+    assert body["model"] == "Elegoo OrangeStorm Giga"
+    assert probe.await_args.kwargs["vendor"] == "klipper"
     assert probe.await_args.kwargs["serial_number"] == ""
 
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_a_printer_identified_that_way_is_added_once(async_client: AsyncClient, no_connect):
-    with _standin_probe():
-        first = await async_client.post("/api/v1/printers/", json=BENCH)
-        second = await async_client.post("/api/v1/printers/", json={**BENCH, "name": "Bench again"})
+async def test_a_klipper_printer_is_added_once(async_client: AsyncClient, no_connect):
+    with _klipper_probe():
+        first = await async_client.post("/api/v1/printers/", json=GIGA)
+        second = await async_client.post("/api/v1/printers/", json={**GIGA, "name": "Giga again"})
     assert first.status_code == 200
     assert second.status_code == 400
     assert "already exists" in second.json()["detail"]
@@ -155,23 +146,23 @@ async def test_a_printer_identified_that_way_is_added_once(async_client: AsyncCl
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_a_printer_with_no_id_needs_one_typed_in(async_client: AsyncClient, no_connect):
-    with _standin_probe(serial_number=None):
-        response = await async_client.post("/api/v1/printers/", json=BENCH)
+async def test_a_klipper_printer_with_no_id_needs_one_typed_in(async_client: AsyncClient, no_connect):
+    with _klipper_probe(serial_number=None):
+        response = await async_client.post("/api/v1/printers/", json=GIGA)
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "printer_serial_required"
 
-    with _standin_probe(serial_number=None):
-        response = await async_client.post("/api/v1/printers/", json={**BENCH, "serial_number": "bench-work"})
+    with _klipper_probe(serial_number=None):
+        response = await async_client.post("/api/v1/printers/", json={**GIGA, "serial_number": "giga-work"})
     assert response.status_code == 200
-    assert response.json()["serial_number"] == "BENCH-WORK"
+    assert response.json()["serial_number"] == "GIGA-WORK"
 
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_an_address_keeps_its_port_where_the_brand_takes_one(async_client: AsyncClient, no_connect):
-    with _standin_probe():
-        response = await async_client.post("/api/v1/printers/", json={**BENCH, "ip_address": "192.0.2.72:7125"})
+async def test_a_klipper_address_keeps_its_port(async_client: AsyncClient, no_connect):
+    with _klipper_probe():
+        response = await async_client.post("/api/v1/printers/", json={**GIGA, "ip_address": "192.0.2.72:7125"})
     assert response.status_code == 200
     assert response.json()["ip_address"] == "192.0.2.72:7125"
 

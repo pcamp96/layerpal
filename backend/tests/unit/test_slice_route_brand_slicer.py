@@ -1,7 +1,7 @@
 """A brand's driver can name the slicer for its printers.
 
-A brand whose printers only OrcaSlicer has profiles for (the stand-in brand
-here) is sliced with the OrcaSlicer sidecar even on an install whose
+Bambu Studio has no profiles for Klipper printers, so a slice for the Elegoo
+OrangeStorm Giga goes to the OrcaSlicer sidecar even on an install whose
 ``preferred_slicer`` is Bambu Studio. Every other printer still follows the
 setting.
 """
@@ -18,38 +18,29 @@ from backend.app.api.routes.library import _run_slicer_with_fallback
 from backend.app.core.printer_scope import ALL_PRINTERS
 from backend.app.schemas.slicer import PresetRef, SliceRequest
 from backend.app.services.printer_drivers import get_driver_spec, slicer_for_printer_profile
-from backend.tests.driver_standin import STANDIN, STANDIN_MODEL, registered_standin
 
 pytestmark = pytest.mark.unit
 
-STANDIN_PRINTER = json.dumps(
+GIGA_PRINTER = json.dumps(
     {
-        "name": f"{STANDIN_MODEL} 0.6 nozzle",
-        "printer_model": STANDIN_MODEL,
+        "name": "Elegoo OrangeStorm Giga 0.6 nozzle",
+        "printer_model": "Elegoo OrangeStorm Giga",
         "nozzle_diameter": ["0.6"],
     }
 )
 P1S_PRINTER = json.dumps({"name": "Bambu Lab P1S 0.4 nozzle", "printer_model": "Bambu Lab P1S"})
 FLASHFORGE_PRINTER = json.dumps({"name": "Flashforge Creator 5 Pro 0.4 nozzle", "printer_model": "Creator 5 Pro"})
 
-
-@pytest.fixture(autouse=True)
-def standin_brand():
-    """A brand that names OrcaSlicer."""
-    with registered_standin():
-        yield
-
-
 ORCA_URL = "http://orca:3000"
 BAMBU_URL = "http://bambu:3000"
 
 
 class TestSlicerForPrinterProfile:
-    def test_its_printers_are_sliced_with_orcaslicer(self):
-        assert slicer_for_printer_profile(STANDIN_PRINTER) == "orcaslicer"
+    def test_the_giga_is_sliced_with_orcaslicer(self):
+        assert slicer_for_printer_profile(GIGA_PRINTER) == "orcaslicer"
 
     def test_the_model_is_matched_without_regard_to_case_or_spaces(self):
-        profile = json.dumps({"printer_model": "  stand-in 1 "})
+        profile = json.dumps({"printer_model": "  elegoo orangestorm giga "})
         assert slicer_for_printer_profile(profile) == "orcaslicer"
 
     def test_bambu_and_flashforge_printers_follow_the_setting(self):
@@ -57,7 +48,7 @@ class TestSlicerForPrinterProfile:
         assert slicer_for_printer_profile(FLASHFORGE_PRINTER) is None
 
     def test_a_profile_without_a_model_follows_the_setting(self):
-        assert slicer_for_printer_profile(json.dumps({"name": f"{STANDIN_MODEL} 0.6 nozzle"})) is None
+        assert slicer_for_printer_profile(json.dumps({"name": "Elegoo OrangeStorm Giga 0.6 nozzle"})) is None
         assert slicer_for_printer_profile(json.dumps({"printer_model": ""})) is None
         assert slicer_for_printer_profile(json.dumps({"printer_model": 7})) is None
 
@@ -67,8 +58,8 @@ class TestSlicerForPrinterProfile:
         assert slicer_for_printer_profile("not json") is None
         assert slicer_for_printer_profile(json.dumps(["printer_model"])) is None
 
-    def test_bambu_and_flashforge_name_none(self):
-        assert get_driver_spec(STANDIN).slicer == "orcaslicer"
+    def test_only_klipper_names_a_slicer(self):
+        assert get_driver_spec("klipper").slicer == "orcaslicer"
         assert get_driver_spec("bambu").slicer is None
         assert get_driver_spec("flashforge").slicer is None
 
@@ -134,11 +125,11 @@ class TestSliceRouteSidecar:
         assert service.slice_with_profiles.await_count == 1
         return service_class.call_args.args[0]
 
-    async def test_its_slice_goes_to_orcaslicer_when_bambu_studio_is_preferred(self):
-        assert await self._sidecar_for(STANDIN_PRINTER, preferred="bambu_studio") == ORCA_URL
+    async def test_a_giga_slice_goes_to_orcaslicer_when_bambu_studio_is_preferred(self):
+        assert await self._sidecar_for(GIGA_PRINTER, preferred="bambu_studio") == ORCA_URL
 
-    async def test_its_slice_goes_to_orcaslicer_when_orcaslicer_is_preferred(self):
-        assert await self._sidecar_for(STANDIN_PRINTER, preferred="orcaslicer") == ORCA_URL
+    async def test_a_giga_slice_goes_to_orcaslicer_when_orcaslicer_is_preferred(self):
+        assert await self._sidecar_for(GIGA_PRINTER, preferred="orcaslicer") == ORCA_URL
 
     async def test_a_bambu_slice_still_follows_the_setting(self):
         assert await self._sidecar_for(P1S_PRINTER, preferred="bambu_studio") == BAMBU_URL

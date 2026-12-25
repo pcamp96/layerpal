@@ -21,6 +21,7 @@ import pytest
 
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.services.print_scheduler import DISPATCH_MAX_ATTEMPTS, PrintScheduler
+from backend.app.services.printer_manager import printer_manager
 
 
 @pytest.fixture
@@ -1179,6 +1180,54 @@ class TestWatchdogNamesDryingAsTheObstacle:
         assert (item.dispatch_attempts or 0) == 0
 
 
+class TestAStartThatWaits:
+    """Klipper runs one command at a time: a start sent during a bed mesh waits for
+    it to finish, and then prints. Sent again meanwhile, the job could print twice."""
+
+    @staticmethod
+    async def _run(db_session, client, polls_waiting: int, then: str):
+        """The watchdog over a start that waits well past the window, and then ``then``."""
+        polls = itertools.count()
+
+        def get_status(_pid):
+            if next(polls) < polls_waiting:
+                return _status("IDLE", None, gcode_file=None)
+            client.start_waiting = False
+            if then == "refused":
+                client.last_start_refusal = ("error", "SD busy")
+            return _status("RUNNING" if then == "prints" else "IDLE", None, gcode_file=None)
+
+        with (
+            patch("backend.app.services.print_scheduler.printer_manager.get_status", get_status),
+            # Its real lookup: ``get_client`` answers None for every brand but Bambu.
+            patch.dict(printer_manager._clients, {42: client}),
+            patch.dict(printer_manager._vendors, {42: "klipper"}),
+            patch("backend.app.services.print_scheduler.async_session", db_session),
+            patch("backend.app.core.database.async_session", db_session),
+        ):
+            await PrintScheduler._watchdog_print_start(
+                queue_item_id=1, printer_id=42, pre_state="IDLE", timeout=0.1, poll_interval=0.02
+            )
+        async with db_session() as db:
+            item = await db.get(PrintQueueItem, 1)
+        return next(polls), item.status, item.dispatch_attempts or 0
+
+    @pytest.mark.asyncio
+    async def test_is_not_sent_again(self, db_session):
+        client = SimpleNamespace(start_waiting=True, last_start_refusal=None)
+        polls, status, attempts = await self._run(db_session, client, polls_waiting=25, then="prints")
+        assert polls > 25  # five windows
+        assert (status, attempts) == ("printing", 0)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("then", ["refused", "nothing"])
+    async def test_is_tried_again_once_it_will_not_print(self, db_session, then):
+        client = SimpleNamespace(start_waiting=True, last_start_refusal=None)
+        polls, status, attempts = await self._run(db_session, client, polls_waiting=25, then=then)
+        assert polls > 25
+        assert (status, attempts) == ("pending", 1)
+
+
 class TestARefusedStart:
     """FW-C1: the printer answered the start with a refusal. Nothing will
     start, and the command was not lost: no full wait, no reconnect."""
@@ -1191,6 +1240,7 @@ class TestARefusedStart:
         with (
             patch("backend.app.services.print_scheduler.printer_manager.get_status", get_status),
             patch("backend.app.services.print_scheduler.printer_manager.get_client", MagicMock(return_value=client)),
+            patch("backend.app.services.print_scheduler.printer_manager.get_driver", MagicMock(return_value=client)),
             patch("backend.app.services.print_scheduler.async_session", db_session),
             patch("backend.app.core.database.async_session", db_session),
         ):

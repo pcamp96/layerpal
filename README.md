@@ -18,7 +18,7 @@
 
 ---
 
-LayerPal is a self-hosted manager for a 3D printer farm: live status, cameras, a print queue, archives, spool inventory, notifications and maintenance, all on your own server with no cloud account. It's for farms that run more than one brand. Bambu Lab and FlashForge printers work today, with Elegoo and others being added.
+LayerPal is a self-hosted manager for a 3D printer farm: live status, cameras, a print queue, archives, spool inventory, notifications and maintenance, all on your own server with no cloud account. It's for farms that run more than one brand. Bambu Lab, FlashForge and Klipper (Moonraker) printers work today, with Elegoo and others being added.
 
 > [!NOTE]
 > **LayerPal is a fork of [Bambuddy](https://github.com/maziggy/bambuddy)** by [maziggy](https://github.com/maziggy) and its contributors. Almost everything here is their work. Bambuddy supports Bambu Lab printers only and doesn't accept other brands, so LayerPal exists to add them. It isn't affiliated with or endorsed by the Bambuddy project or Bambu Lab.
@@ -31,6 +31,7 @@ LayerPal is a self-hosted manager for a 3D printer farm: live status, cameras, a
 |---|---|---|
 | Bambu Lab | X1, X1 Carbon, X1E, X2D, H2D, H2D Pro, H2C, H2S, H3C, P1P, P1S, P2S, A1, A1 Mini, A2L | **Full support**, everything Bambuddy does |
 | FlashForge | Creator 5 Pro | **Works**: live status and ETA, camera, pause, resume and stop, temperatures, light, print speed, and listing and uploading files. Its LAN API can't download, delete or preview files, and it has no AMS |
+| Klipper (Moonraker) | Elegoo OrangeStorm Giga; other Klipper printers by model name | **Works**: live status, progress, layers and ETA, camera, pause, resume and cancel, nozzle and bed temperatures, light, print speed, and uploading, listing, downloading and deleting files. A queued 3MF is stored as its G-code. No AMS or chamber heater |
 | Elegoo | Centauri | **Planned** |
 | xact90 | | **Planned** |
 
@@ -110,7 +111,8 @@ LayerPal reads Bambuddy's data as is: logins, printers, archive, spools and sett
 
 - **Bambu Lab**: turn on LAN-only mode and Developer Mode on the printer. [Bambuddy's documentation](https://wiki.bambuddy.cool) explains both; LayerPal works the same way.
 - **FlashForge Creator 5 Pro**: choose FlashForge as the brand in Add Printer, then give it its IP address, its serial number, and its LAN check code in the access code field. LayerPal talks to it over its LAN HTTP API on port 8898 and reads the camera on port 8080. See [docs/flashforge-local-api.md](docs/flashforge-local-api.md).
-- **Every other brand** (Prusa, Elegoo, Klipper and Moonraker, Creality, Snapmaker, Anker...): needs a driver, and you can write one. See below.
+- **Klipper printers (Moonraker)**, such as the Elegoo OrangeStorm Giga: choose Klipper (Moonraker) as the brand in Add Printer and give it the printer's IP address. The serial number and access code can stay empty: LayerPal reads an id from the printer, and the access code is only for a Moonraker API key. See [docs/klipper-moonraker.md](docs/klipper-moonraker.md).
+- **Every other brand** (Prusa, Elegoo Centauri, Creality, Snapmaker, Anker...): needs a driver, and you can write one. See below.
 
 ## The LayerPal app
 
