@@ -1064,6 +1064,81 @@ export default {
       closed: 'Closed',
     },
     // Fans
+    bedZones: {
+      title: 'Bed zones',
+      setTitle: 'Set bed zone temperatures',
+      allZones: 'All zones',
+      front_left: 'Front left',
+      front_right: 'Front right',
+      back_left: 'Back left',
+      back_right: 'Back right',
+      zone: 'Zone {{n}}',
+      heatingCount: '{{heating}} of {{total}} zones heating',
+      hint: 'A print heats only the zones under the part. Set a zone here to heat it by hand.',
+    },
+    heads: {
+      title: 'Print heads',
+      setTitle: 'Set print head temperatures',
+      head: 'Head {{n}}',
+    },
+    fanKinds: {
+      hotend: 'Hotend fan',
+      headPart: 'Head {{n}} part fan',
+      headHotend: 'Head {{n}} hotend fan',
+      electronics: 'Electronics fan',
+    },
+    filamentSensor: {
+      title: 'Filament sensor',
+      loaded: 'Filament',
+      empty: 'Runout',
+      off: 'Sensor off',
+      turnOff: 'Switch the sensor off',
+      turnOn: 'Switch the sensor on',
+      hint: 'While it is on, the printer pauses when the filament runs out.',
+    },
+    machineActions: {
+      title: 'Maintenance',
+      run: 'Run',
+      started: '{{name}} started',
+      unavailable: 'Not while printing, or while the printer is not ready',
+      loadFailed: 'Could not load the printer\'s actions',
+      confirmMessage: 'This moves or restarts the printer. Make sure nothing is in its way and nobody is reaching into it.',
+      groups: {
+        calibration: 'Calibration',
+        system: 'System',
+        macro: 'Macros',
+      },
+      actions: {
+        home: {
+          name: 'Home all axes',
+          description: 'Moves each axis to its endstop.',
+        },
+        z_tilt: {
+          name: 'Level the gantry',
+          description: 'Probes both sides of the bed and evens out the Z motors.',
+        },
+        quad_gantry_level: {
+          name: 'Level the gantry',
+          description: 'Probes the four corners and levels the gantry.',
+        },
+        bed_mesh: {
+          name: 'Probe a bed mesh',
+          description: 'Probes the whole bed. Save the results afterwards to keep the mesh.',
+        },
+        save_config: {
+          name: 'Save calibration results',
+          description: 'Writes the results to the printer\'s configuration and restarts Klipper.',
+        },
+        motors_off: {
+          name: 'Switch the motors off',
+          description: 'The axes can then be moved by hand. Home before the next print.',
+        },
+        firmware_restart: {
+          name: 'Restart the firmware',
+          description: 'Restarts Klipper and its boards. Clears a shutdown and stops anything running.',
+        },
+      },
+    },
     fans: {
       partCooling: 'Part Cooling Fan',
       auxiliary: 'Auxiliary Fan',
@@ -4234,6 +4309,12 @@ export default {
     stopRecording: 'Stop Recording',
     chamberLight: 'Toggle chamber light',
     unavailable: 'Camera unavailable',
+    cameras: {
+      choose: 'Choose camera',
+      printer: 'Printer camera',
+      external: 'External camera',
+      numbered: 'Camera {{n}}',
+    },
     diagnose: {
       button: 'Diagnose',
       modalTitle: 'Camera diagnostic',

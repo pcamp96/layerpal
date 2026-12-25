@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-labelledby="title desc">
+  <title id="title">3D printer</title>
+  <desc id="desc">Stylized open-frame 3D printer, for a printer of a brand or model without its own picture.</desc>
+  <defs>
+    <linearGradient id="frame" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#6b7280"/>
+      <stop offset="1" stop-color="#374151"/>
+    </linearGradient>
+    <linearGradient id="bed" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#4b5563"/>
+      <stop offset="1" stop-color="#1f2937"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="320" rx="40" fill="#0b1120"/>
+  <path d="M66 52h188v14H66z" fill="url(#frame)"/>
+  <path d="M66 52h16v214H66zM238 52h16v214h-16z" fill="url(#frame)"/>
+  <path d="M82 122h156v10H82z" fill="#9ca3af"/>
+  <path d="M142 112h36v42h-36z" fill="#374151" stroke="#9ca3af" stroke-width="4"/>
+  <path d="M152 154h16l-4 16h-8z" fill="#d1d5db"/>
+  <path d="M146 192h28v12h-28z" fill="#6b7280"/>
+  <path d="M92 206h136l-8 14H100z" fill="url(#bed)" stroke="#4b5563" stroke-width="4"/>
+  <path d="M48 252h224v24c0 7-6 13-13 13H61c-7 0-13-6-13-13z" fill="#111827"/>
+  <path d="M72 264h40v9H72z" fill="#64748b"/>
+  <circle cx="240" cy="268" r="8" fill="#94a3b8"/>
+</svg>

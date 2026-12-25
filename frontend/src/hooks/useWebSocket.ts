@@ -264,13 +264,22 @@ export function useWebSocket() {
       if ('awaiting_plate_clear' in statusData && before?.awaiting_plate_clear !== statusData.awaiting_plate_clear) {
         queryClient.invalidateQueries({ queryKey: ['queue-todo'] });
       }
-      queryClient.setQueryData(['printerStatus', id], (old: Record<string, unknown> | undefined) => {
-        const merged = { ...old, ...statusData };
-        if (merged.wifi_signal == null && old?.wifi_signal != null) {
-          merged.wifi_signal = old.wifi_signal;
-        }
-        return merged;
-      });
+      // A live update leaves out what only the full read (api.getPrinterStatus)
+      // has, such as the printer's capabilities. Until that has been read, the
+      // entry counts as stale: otherwise a page that opens after the first update
+      // takes it for a fresh status and shows default controls until its next poll.
+      const fullStatusRead = before !== undefined && 'capabilities' in before;
+      queryClient.setQueryData(
+        ['printerStatus', id],
+        (old: Record<string, unknown> | undefined) => {
+          const merged = { ...old, ...statusData };
+          if (merged.wifi_signal == null && old?.wifi_signal != null) {
+            merged.wifi_signal = old.wifi_signal;
+          }
+          return merged;
+        },
+        fullStatusRead ? undefined : { updatedAt: 0 },
+      );
     });
   }, [queryClient]);
 

@@ -1074,6 +1074,81 @@ export default {
       closed: 'Zavřeno',
     },
     // Fans
+    bedZones: {
+      title: 'Zóny podložky',
+      setTitle: 'Nastavit teploty zón podložky',
+      allZones: 'Všechny zóny',
+      front_left: 'Vpředu vlevo',
+      front_right: 'Vpředu vpravo',
+      back_left: 'Vzadu vlevo',
+      back_right: 'Vzadu vpravo',
+      zone: 'Zóna {{n}}',
+      heatingCount: 'Vyhřívané zóny: {{heating}} z {{total}}',
+      hint: 'Tisk vyhřívá jen zóny pod dílem. Zde můžete zónu vyhřát ručně.',
+    },
+    heads: {
+      title: 'Tiskové hlavy',
+      setTitle: 'Nastavit teploty tiskových hlav',
+      head: 'Hlava {{n}}',
+    },
+    fanKinds: {
+      hotend: 'Ventilátor hotendu',
+      headPart: 'Hlava {{n}}: ventilátor dílu',
+      headHotend: 'Hlava {{n}}: ventilátor hotendu',
+      electronics: 'Ventilátor elektroniky',
+    },
+    filamentSensor: {
+      title: 'Senzor filamentu',
+      loaded: 'Filament',
+      empty: 'Došel',
+      off: 'Senzor vypnutý',
+      turnOff: 'Vypnout senzor',
+      turnOn: 'Zapnout senzor',
+      hint: 'Když je zapnutý, tiskárna se po dojití filamentu pozastaví.',
+    },
+    machineActions: {
+      title: 'Údržba',
+      run: 'Spustit',
+      started: 'Spuštěno: {{name}}',
+      unavailable: 'Nelze během tisku nebo když tiskárna není připravena',
+      loadFailed: 'Akce tiskárny se nepodařilo načíst',
+      confirmMessage: 'Tato akce tiskárnou pohne nebo ji restartuje. Ujistěte se, že jí nic nepřekáží a nikdo do ní nesahá.',
+      groups: {
+        calibration: 'Kalibrace',
+        system: 'Systém',
+        macro: 'Makra',
+      },
+      actions: {
+        home: {
+          name: 'Najet všemi osami do výchozí polohy',
+          description: 'Přesune každou osu na její koncový spínač.',
+        },
+        z_tilt: {
+          name: 'Vyrovnat portál',
+          description: 'Změří obě strany podložky a srovná motory osy Z.',
+        },
+        quad_gantry_level: {
+          name: 'Vyrovnat portál',
+          description: 'Změří čtyři rohy a vyrovná portál.',
+        },
+        bed_mesh: {
+          name: 'Změřit síť podložky',
+          description: 'Změří celou podložku. Aby síť zůstala zachována, výsledky potom uložte.',
+        },
+        save_config: {
+          name: 'Uložit výsledky kalibrace',
+          description: 'Zapíše výsledky do konfigurace tiskárny a restartuje Klipper.',
+        },
+        motors_off: {
+          name: 'Vypnout motory',
+          description: 'Osami pak lze pohybovat rukou. Před dalším tiskem najeďte do výchozí polohy.',
+        },
+        firmware_restart: {
+          name: 'Restartovat firmware',
+          description: 'Restartuje Klipper a jeho desky. Zruší nouzové zastavení a ukončí vše, co běží.',
+        },
+      },
+    },
     fans: {
       partCooling: 'Ventilátor chlazení dílu',
       auxiliary: 'Pomocný ventilátor',
@@ -4244,6 +4319,12 @@ export default {
     stopRecording: 'Zastavit nahrávání',
     chamberLight: 'Přepnout osvětlení komory',
     unavailable: 'Kamera není dostupná',
+    cameras: {
+      choose: 'Vybrat kameru',
+      printer: 'Kamera tiskárny',
+      external: 'Externí kamera',
+      numbered: 'Kamera {{n}}',
+    },
     diagnose: {
       button: 'Diagnostika',
       modalTitle: 'Diagnostika kamery',

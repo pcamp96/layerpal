@@ -1013,6 +1013,81 @@ export default {
       open: '열림',
       closed: '닫힘'
     },
+    bedZones: {
+      title: '베드 구역',
+      setTitle: '베드 구역 온도 설정',
+      allZones: '모든 구역',
+      front_left: '앞쪽 왼쪽',
+      front_right: '앞쪽 오른쪽',
+      back_left: '뒤쪽 왼쪽',
+      back_right: '뒤쪽 오른쪽',
+      zone: '구역 {{n}}',
+      heatingCount: '{{total}}개 구역 중 {{heating}}개 가열 중',
+      hint: '출력할 때는 부품 아래 구역만 가열합니다. 여기서 구역을 직접 가열할 수 있습니다.',
+    },
+    heads: {
+      title: '프린트 헤드',
+      setTitle: '프린트 헤드 온도 설정',
+      head: '헤드 {{n}}',
+    },
+    fanKinds: {
+      hotend: '핫엔드 팬',
+      headPart: '헤드 {{n}} 부품 냉각 팬',
+      headHotend: '헤드 {{n}} 핫엔드 팬',
+      electronics: '전장부 팬',
+    },
+    filamentSensor: {
+      title: '필라멘트 센서',
+      loaded: '필라멘트 있음',
+      empty: '필라멘트 소진',
+      off: '센서 꺼짐',
+      turnOff: '센서 끄기',
+      turnOn: '센서 켜기',
+      hint: '켜져 있는 동안 필라멘트가 떨어지면 프린터가 일시 정지합니다.',
+    },
+    machineActions: {
+      title: '유지보수',
+      run: '실행',
+      started: '{{name}} 시작됨',
+      unavailable: '출력 중이거나 프린터가 준비되지 않았을 때는 실행할 수 없습니다',
+      loadFailed: '프린터 작업 목록을 불러오지 못했습니다',
+      confirmMessage: '프린터가 움직이거나 다시 시작됩니다. 걸리는 것이 없고 아무도 손을 넣고 있지 않은지 확인하세요.',
+      groups: {
+        calibration: '캘리브레이션',
+        system: '시스템',
+        macro: '매크로',
+      },
+      actions: {
+        home: {
+          name: '모든 축 원점 복귀',
+          description: '각 축을 엔드스톱까지 이동합니다.',
+        },
+        z_tilt: {
+          name: '갠트리 수평 맞추기',
+          description: '베드 양쪽을 측정해 Z 모터를 맞춥니다.',
+        },
+        quad_gantry_level: {
+          name: '갠트리 수평 맞추기',
+          description: '네 모서리를 측정해 갠트리 수평을 맞춥니다.',
+        },
+        bed_mesh: {
+          name: '베드 메시 측정',
+          description: '베드 전체를 측정합니다. 메시를 유지하려면 나중에 결과를 저장하세요.',
+        },
+        save_config: {
+          name: '캘리브레이션 결과 저장',
+          description: '결과를 프린터 설정에 기록하고 Klipper를 다시 시작합니다.',
+        },
+        motors_off: {
+          name: '모터 끄기',
+          description: '축을 손으로 움직일 수 있습니다. 다음 출력 전에 원점 복귀하세요.',
+        },
+        firmware_restart: {
+          name: '펌웨어 다시 시작',
+          description: 'Klipper와 보드를 다시 시작합니다. 셧다운을 해제하고 실행 중인 작업을 멈춥니다.',
+        },
+      },
+    },
     fans: {
       partCooling: '파트 냉각 팬',
       auxiliary: '보조 팬',
@@ -4033,6 +4108,12 @@ export default {
     stopRecording: '녹화 중지',
     chamberLight: '챔버 조명 전환',
     unavailable: '카메라 사용 불가',
+    cameras: {
+      choose: '카메라 선택',
+      printer: '프린터 카메라',
+      external: '외부 카메라',
+      numbered: '카메라 {{n}}',
+    },
     diagnose: {
       button: '진단',
       modalTitle: '카메라 진단',

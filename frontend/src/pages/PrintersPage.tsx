@@ -114,6 +114,7 @@ function dryingBlockedKey(reasons: Array<number | string> | undefined): string {
 }
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -189,6 +190,8 @@ import {
   ThumbsUp,
   ThumbsDown,
   KeyRound,
+  Cpu,
+  CircleDot,
 } from 'lucide-react';
 import { ConfirmOutcomeDialog } from '../components/ConfirmOutcomeDialog';
 
@@ -196,7 +199,7 @@ import { ConfirmOutcomeDialog } from '../components/ConfirmOutcomeDialog';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { api, discoveryApi, firmwareApi, withMediaToken, ApiError } from '../api/client';
 import { formatDateOnly, formatDateTime, formatETA, formatDuration, formatDurationFromHours, parseUTCDate } from '../utils/date';
-import type { Printer, PrinterCreate, PrinterStatus, PandaBreathCommand, PandaBreathMode, PandaBreathState, AMSUnit, AMSTray, DiscoveredPrinter, FirmwareUpdateInfo, FirmwareUploadStatus, LinkedSpoolInfo, SpoolAssignment, HMSError, InventorySpool, SmartPlug, PrinterDiagnosticResult, PrinterVendor } from '../api/client';
+import type { Printer, PrinterCreate, PrinterStatus, PandaBreathCommand, PandaBreathMode, PandaBreathState, AMSUnit, AMSTray, DiscoveredPrinter, FirmwareUpdateInfo, FirmwareUploadStatus, LinkedSpoolInfo, SpoolAssignment, HMSError, InventorySpool, SmartPlug, PrinterDiagnosticResult, PrinterVendor, PrinterHeater, PrinterFan, PrinterFilamentSensor } from '../api/client';
 import { Card, CardContent } from '../components/Card';
 import { Button } from '../components/Button';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -229,6 +232,7 @@ import { useToast } from '../contexts/ToastContext';
 import { ChamberLight } from '../components/icons/ChamberLight';
 import { PlateClearedIcon } from '../components/icons/PlateClearedIcon';
 import { SkipObjectsModal, SkipObjectsIcon } from '../components/SkipObjectsModal';
+import { MachineActionsModal } from '../components/MachineActionsModal';
 import { FileUploadModal } from '../components/FileUploadModal';
 import { PrintModal } from '../components/PrintModal';
 import { PrinterInfoModal } from '../components/PrinterInfoModal';
@@ -1787,6 +1791,7 @@ function NozzleTemperatureControlBox({
   isPending,
   onSubmit,
   options = NOZZLE_TEMPERATURE_OPTIONS,
+  max = 320,
 }: {
   label: string;
   current?: number;
@@ -1795,6 +1800,8 @@ function NozzleTemperatureControlBox({
   isPending?: boolean;
   onSubmit: (value: number) => void;
   options?: Array<{ label: string; value: number }>;
+  // The heater's own limit (a bed zone's, say); nozzles go to 320.
+  max?: number;
 }) {
   const { t } = useTranslation();
   const [customValue, setCustomValue] = useState('');
@@ -1802,7 +1809,7 @@ function NozzleTemperatureControlBox({
   const submitCustom = () => {
     const value = Number(customValue);
     if (!Number.isFinite(value)) return;
-    onSubmit(Math.min(320, Math.max(0, Math.round(value))));
+    onSubmit(Math.min(max, Math.max(0, Math.round(value))));
   };
 
   return (
@@ -1838,7 +1845,7 @@ function NozzleTemperatureControlBox({
           type="number"
           aria-label={`${label} target temperature`}
           min={0}
-          max={320}
+          max={max}
           step={1}
           value={customValue}
           onChange={e => setCustomValue(e.target.value)}
@@ -1853,6 +1860,213 @@ function NozzleTemperatureControlBox({
           {t('printers.indicator.set')}
         </button>
       </form>
+    </div>
+  );
+}
+
+const BED_ZONE_POSITIONS = ['front_left', 'front_right', 'back_left', 'back_right'] as const;
+
+/** A bed zone's name: where it is when the printer says, else its number. */
+function bedZoneLabel(zone: PrinterHeater, t: TFunction): string {
+  return zone.position && (BED_ZONE_POSITIONS as readonly string[]).includes(zone.position)
+    ? t(`printers.bedZones.${zone.position}`)
+    : t('printers.bedZones.zone', { n: zone.index + 1 });
+}
+
+/**
+ * Bed zones in rows from the back of the bed to the front and, in each row,
+ * left to right: the bed as seen standing in front of the printer. Zones
+ * without an area keep their numbers' order in one row.
+ */
+function bedZoneRows(zones: PrinterHeater[]): PrinterHeater[][] {
+  const rows = new Map<number, PrinterHeater[]>();
+  for (const zone of zones) {
+    const y = zone.area ? zone.area[1] : 0;
+    rows.set(y, [...(rows.get(y) ?? []), zone]);
+  }
+  return [...rows.entries()]
+    .sort((a, b) => b[0] - a[0])
+    .map(([, row]) => [...row].sort((a, b) => (a.area?.[0] ?? a.index) - (b.area?.[0] ?? b.index)));
+}
+
+/** The bed tile of a printer whose bed is heated in zones (the OrangeStorm Giga's four). */
+function BedZonesTile({
+  zones,
+  bedTemp,
+  isHeating,
+  canControl,
+  title,
+  open,
+  onOpenChange,
+  onShowHistory,
+  isPending,
+  options,
+  onSetAll,
+  onSetZone,
+}: {
+  zones: PrinterHeater[];
+  bedTemp: number;
+  isHeating: boolean;
+  canControl: boolean;
+  title?: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onShowHistory: () => void;
+  isPending: boolean;
+  options: Array<{ label: string; value: number }>;
+  onSetAll: (target: number) => void;
+  onSetZone: (heaterId: string, target: number) => void;
+}) {
+  const { t } = useTranslation();
+  const rows = bedZoneRows(zones);
+  const heating = zones.filter((zone) => (zone.target ?? 0) > 0).length;
+  return (
+    <div
+      className={`relative text-center px-2 py-1.5 bg-bambu-dark rounded-lg flex-1 flex flex-col justify-center items-center transition-colors ${
+        canControl ? 'cursor-pointer hover:bg-bambu-dark-tertiary' : 'cursor-default opacity-80'
+      }`}
+      title={title ?? t('printers.bedZones.heatingCount', { heating, total: zones.length })}
+      onClick={() => canControl && onOpenChange(!open)}
+      data-testid="bed-zones-tile"
+    >
+      <button
+        type="button"
+        className="absolute top-0.5 right-0.5 p-0.5 rounded text-bambu-gray hover:text-white hover:bg-white/10 transition-colors"
+        title={t('printers.heaterHistory.openLabel', 'View heater history')}
+        onClick={(e) => {
+          e.stopPropagation();
+          onShowHistory();
+        }}
+      >
+        <LineChartIcon className="w-[var(--pc-i25,0.625rem)] h-[var(--pc-i25,0.625rem)]" />
+      </button>
+      {/* Which zones heat, laid out as on the bed. */}
+      <div className="absolute top-1 left-1 flex flex-col gap-px" aria-hidden="true">
+        {rows.map((row, r) => (
+          <div key={r} className="flex gap-px">
+            {row.map((zone) => (
+              <span
+                key={zone.id}
+                className={`block h-[3px] w-[5px] rounded-[1px] ${(zone.target ?? 0) > 0 ? 'bg-orange-400' : 'bg-bambu-gray/40'}`}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+      <HeaterThermometer className="w-[var(--pc-i35,0.875rem)] h-[var(--pc-i35,0.875rem)] mb-0.5" color="text-blue-400" isHeating={isHeating} />
+      <p className="text-[length:var(--pc-t9,9px)] text-bambu-gray">{t('printers.bedZones.title')}</p>
+      <p className="text-[length:var(--pc-t11,11px)] text-white">{Math.round(bedTemp)}°C</p>
+      {open && (
+        <IndicatorControlPopover
+          title={t('printers.bedZones.setTitle')}
+          widthClass="w-[320px]"
+          popoverWidth={320}
+          popoverHeight={130 + rows.length * 150}
+          isPending={isPending}
+          onClose={() => onOpenChange(false)}
+        >
+          <div className="space-y-2 px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+            <div>
+              <p className="mb-1 text-[11px] font-medium text-white">{t('printers.bedZones.allZones')}</p>
+              <div className="grid grid-cols-4 gap-1">
+                {options.map((option) => (
+                  <button
+                    key={`all-${option.value}`}
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => onSetAll(option.value)}
+                    className="h-7 rounded-md border border-bambu-dark-tertiary bg-bambu-dark-secondary px-1 text-[11px] font-medium text-white transition-colors hover:bg-bambu-dark-tertiary disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {rows.map((row, r) => (
+              <div key={r} className="grid grid-cols-2 gap-2">
+                {row.map((zone) => (
+                  <NozzleTemperatureControlBox
+                    key={zone.id}
+                    label={bedZoneLabel(zone, t)}
+                    current={zone.temperature}
+                    target={zone.target ?? undefined}
+                    isActive={(zone.target ?? 0) > 0}
+                    isPending={isPending}
+                    options={options}
+                    max={zone.max_temp ?? 140}
+                    onSubmit={(target) => onSetZone(zone.id, target)}
+                  />
+                ))}
+              </div>
+            ))}
+            <p className="text-[11px] text-bambu-gray">{t('printers.bedZones.hint')}</p>
+          </div>
+        </IndicatorControlPopover>
+      )}
+    </div>
+  );
+}
+
+/** A filament runout sensor on the fan row: whether there is filament, and switching it off or on. */
+function FilamentSensorBadge({
+  sensor,
+  canControl,
+  open,
+  onOpenChange,
+  isPending,
+  onSetEnabled,
+}: {
+  sensor: PrinterFilamentSensor;
+  canControl: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  isPending: boolean;
+  onSetEnabled: (enabled: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const label = !sensor.enabled
+    ? t('printers.filamentSensor.off')
+    : sensor.detected === false
+      ? t('printers.filamentSensor.empty')
+      : t('printers.filamentSensor.loaded');
+  const color = !sensor.enabled
+    ? 'text-bambu-gray/50'
+    : sensor.detected === false
+      ? 'text-red-500 dark:text-red-400'
+      : 'text-green-600 dark:text-green-400';
+  return (
+    <div
+      className={`relative px-2 py-1.5 bg-bambu-dark rounded-lg flex-1 min-w-0 flex items-center justify-center gap-1 transition-colors ${
+        canControl ? 'cursor-pointer hover:bg-bambu-dark-tertiary' : 'cursor-default opacity-80'
+      }`}
+      title={`${t('printers.filamentSensor.title')}: ${label}`}
+      onClick={() => canControl && onOpenChange(!open)}
+      data-testid="filament-sensor-badge"
+    >
+      <CircleDot className={`w-[var(--pc-i3,0.75rem)] h-[var(--pc-i3,0.75rem)] shrink-0 ${color}`} />
+      <span className={`truncate text-[length:var(--pc-t10,10px)] leading-none ${sensor.enabled ? 'text-white' : 'text-bambu-gray/50'}`}>
+        {label}
+      </span>
+      {open && (
+        <IndicatorControlPopover
+          title={t('printers.filamentSensor.title')}
+          popoverHeight={150}
+          isPending={isPending}
+          onClose={() => onOpenChange(false)}
+        >
+          <div className="space-y-1.5 px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => onSetEnabled(!sensor.enabled)}
+              className="h-8 w-full rounded-lg border border-bambu-dark-tertiary bg-bambu-dark px-2 text-xs font-medium text-white transition-colors hover:bg-bambu-dark-tertiary disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {sensor.enabled ? t('printers.filamentSensor.turnOff') : t('printers.filamentSensor.turnOn')}
+            </button>
+            <p className="text-[11px] text-bambu-gray">{t('printers.filamentSensor.hint')}</p>
+          </div>
+        </IndicatorControlPopover>
+      )}
     </div>
   );
 }
@@ -2401,6 +2615,7 @@ function PrinterCard({
   const [bedJogStep, setBedJogStep] = useState<number>(10);
   const [showResumeConfirm, setShowResumeConfirm] = useState(false);
   const [showSkipObjectsModal, setShowSkipObjectsModal] = useState(false);
+  const [showMachineActions, setShowMachineActions] = useState(false);
   const [showUploadForPrint, setShowUploadForPrint] = useState(false);
   const [showPrinterInfo, setShowPrinterInfo] = useState(false);
   const [plateTagIds, setPlateTagIds] = useState<number[] | null>(null);
@@ -3660,6 +3875,39 @@ function PrinterCard({
     onError: (error: Error) => showToast(error.message || t('printers.toast.failedToSendCommand'), 'error'),
   });
 
+  // One heater by its id: a print head or a bed zone of a printer that lists its heaters.
+  const heaterTargetMutation = useMutation({
+    mutationFn: ({ heaterId, target }: { heaterId: string; target: number }) =>
+      api.setHeaterTarget(printer.id, heaterId, target),
+    onSuccess: (result) => {
+      showToast(result.message);
+      queryClient.invalidateQueries({ queryKey: ['printerStatus', printer.id] });
+    },
+    onError: (error: Error) => showToast(error.message || t('printers.toast.failedToSendCommand'), 'error'),
+  });
+
+  // One fan by its id, on a printer that lists its fans.
+  const fanByIdMutation = useMutation({
+    mutationFn: ({ fanId, speed }: { fanId: string; speed: number }) => api.setFanById(printer.id, fanId, speed),
+    onSuccess: (result) => {
+      setStatusControlMenu(null);
+      showToast(result.message);
+      queryClient.invalidateQueries({ queryKey: ['printerStatus', printer.id] });
+    },
+    onError: (error: Error) => showToast(error.message || t('printers.toast.failedToSendCommand'), 'error'),
+  });
+
+  const filamentSensorMutation = useMutation({
+    mutationFn: ({ sensorId, enabled }: { sensorId: string; enabled: boolean }) =>
+      api.setFilamentSensor(printer.id, sensorId, enabled),
+    onSuccess: (result) => {
+      setStatusControlMenu(null);
+      showToast(result.message);
+      queryClient.invalidateQueries({ queryKey: ['printerStatus', printer.id] });
+    },
+    onError: (error: Error) => showToast(error.message || t('printers.toast.failedToSendCommand'), 'error'),
+  });
+
   const fanSpeedMutation = useMutation({
     mutationFn: ({ fan, speed }: { fan: 'part' | 'aux' | 'aux2' | 'chamber'; speed: number }) =>
       api.setFanSpeed(printer.id, fan, speed),
@@ -4826,7 +5074,7 @@ function PrinterCard({
             <div className="flex items-center gap-3 min-w-0 flex-1">
               {/* Printer Model Image */}
               <img
-                src={getPrinterImage(printer.model)}
+                src={getPrinterImage(printer.model, printer.vendor)}
                 alt={printer.model || t('common.printer')}
                 className={`object-contain rounded-lg flex-shrink-0 ${getImageSize()}`}
               />
@@ -5551,6 +5799,11 @@ function PrinterCard({
                 : null;
               const canUseStatusControls = status.connected && capabilities.can_set_temperature && hasPermission('printers:control');
               const statusControlTitle = canUseStatusControls ? undefined : t('printers.permission.noControl');
+              // Printers that list their heaters (Klipper): a bed in zones, several print heads.
+              const bedZones = (status.heaters ?? []).filter((heater) => heater.kind === 'bed');
+              const printHeads = (status.heaters ?? []).filter((heater) => heater.kind === 'nozzle');
+              const isZonedBed = bedZones.length > 1;
+              const isMultiHead = printHeads.length > 1;
               const statusControlClass = `relative text-center px-2 py-1.5 bg-bambu-dark rounded-lg flex-1 flex flex-col justify-center items-center transition-colors ${
                 canUseStatusControls ? 'cursor-pointer hover:bg-bambu-dark-tertiary' : 'cursor-default opacity-80'
               }`;
@@ -5601,13 +5854,42 @@ function PrinterCard({
               const auxFanItems = (leftAuxFirst ? [auxFan, aux2Fan] : [aux2Fan, auxFan]).filter(
                 (item): item is typeof auxFan => item !== null,
               );
-              const fanItems: {
+              type FanItem = {
                 key: string;
                 label: string;
                 value: number;
                 Icon: typeof Fan;
                 activeClass: string;
-              }[] = [
+                // Printers that list their fans: the fan's id, and whether it can be set.
+                fanId?: string;
+                settable?: boolean;
+              };
+              const listedFans: PrinterFan[] = status.fans ?? [];
+              const listedFanLabel = (fan: PrinterFan): string => {
+                const several = listedFans.filter((other) => other.kind === fan.kind).length > 1;
+                switch (fan.kind) {
+                  case 'part':
+                    return several ? t('printers.fanKinds.headPart', { n: fan.index + 1 }) : t('printers.fans.partCooling');
+                  case 'hotend':
+                    return several ? t('printers.fanKinds.headHotend', { n: fan.index + 1 }) : t('printers.fanKinds.hotend');
+                  case 'controller':
+                    return t('printers.fanKinds.electronics');
+                  case 'chamber':
+                    return t('printers.fans.chamber');
+                  default:
+                    return fan.name;
+                }
+              };
+              const listedFanItems: FanItem[] = listedFans.map((fan) => ({
+                key: fan.id,
+                label: listedFanLabel(fan),
+                value: fan.speed,
+                Icon: fan.kind === 'controller' ? Cpu : fan.kind === 'hotend' ? Wind : fan.kind === 'chamber' ? AirVent : Fan,
+                activeClass: fan.kind === 'part' ? 'text-cyan-600 dark:text-cyan-400' : 'text-blue-600 dark:text-blue-400',
+                fanId: fan.id,
+                settable: fan.settable && capabilities.can_fan_control !== false,
+              }));
+              const fanItems: FanItem[] = listedFans.length > 0 ? listedFanItems : [
                 {
                   key: 'part',
                   label: t('printers.fans.partCooling'),
@@ -5659,7 +5941,14 @@ function PrinterCard({
                         <LineChartIcon className="w-[var(--pc-i25,0.625rem)] h-[var(--pc-i25,0.625rem)]" />
                       </button>
                       <HeaterThermometer className="w-[var(--pc-i35,0.875rem)] h-[var(--pc-i35,0.875rem)] mb-0.5" color="text-orange-400" isHeating={nozzleHeating} />
-                      {status.temperatures.nozzle_2 !== undefined ? (
+                      {isMultiHead ? (
+                        <>
+                          <p className="text-[length:var(--pc-t9,9px)] text-bambu-gray">{t('printers.heads.title')}</p>
+                          <p className="text-[length:var(--pc-t11,11px)] text-white" data-testid="print-heads-temps">
+                            {printHeads.map((head) => `${Math.round(head.temperature)}°`).join(' / ')}
+                          </p>
+                        </>
+                      ) : status.temperatures.nozzle_2 !== undefined ? (
                         <>
                           <p className="text-[length:var(--pc-t9,9px)] text-bambu-gray">L / R</p>
                           <p className="text-[length:var(--pc-t11,11px)] text-white">
@@ -5686,7 +5975,32 @@ function PrinterCard({
                         </>
                       )}
                       {statusControlMenu === 'nozzle-temp' && (
-                        isDualNozzle ? (
+                        isMultiHead ? (
+                          <IndicatorControlPopover
+                            title={t('printers.heads.setTitle')}
+                            widthClass="w-[300px]"
+                            popoverWidth={300}
+                            popoverHeight={60 + Math.ceil(printHeads.length / 2) * 150}
+                            isPending={heaterTargetMutation.isPending}
+                            onClose={() => setStatusControlMenu(null)}
+                          >
+                            <div className="grid grid-cols-2 gap-2 px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                              {printHeads.map((head) => (
+                                <NozzleTemperatureControlBox
+                                  key={head.id}
+                                  label={t('printers.heads.head', { n: head.index + 1 })}
+                                  current={head.temperature}
+                                  target={head.target ?? undefined}
+                                  isActive={(head.target ?? 0) > 0}
+                                  isPending={heaterTargetMutation.isPending}
+                                  max={head.max_temp ?? 320}
+                                  onSubmit={(target) => heaterTargetMutation.mutate({ heaterId: head.id, target })}
+                                  options={buildPresetOptions(nozzleTempPresets, 'C', t('common.off'))}
+                                />
+                              ))}
+                            </div>
+                          </IndicatorControlPopover>
+                        ) : isDualNozzle ? (
                           <IndicatorControlPopover
                             title={t('printers.control.setNozzleTemperatures')}
                             widthClass="w-[300px]"
@@ -5730,40 +6044,57 @@ function PrinterCard({
                         )
                       )}
                     </div>
-                    <div
-                      className={statusControlClass}
-                      title={statusControlTitle}
-                      onClick={() => canUseStatusControls && setStatusControlMenu(statusControlMenu === 'bed-temp' ? null : 'bed-temp')}
-                    >
-                      <button
-                        type="button"
-                        className="absolute top-0.5 right-0.5 p-0.5 rounded text-bambu-gray hover:text-white hover:bg-white/10 transition-colors"
-                        title={t('printers.heaterHistory.openLabel', 'View heater history')}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setHeaterHistoryModal({ initialKind: 'bed', availableKinds: availableHeaterKinds });
-                        }}
+                    {isZonedBed ? (
+                      <BedZonesTile
+                        zones={bedZones}
+                        bedTemp={status.temperatures.bed || 0}
+                        isHeating={bedHeating}
+                        canControl={canUseStatusControls}
+                        title={statusControlTitle}
+                        open={statusControlMenu === 'bed-temp'}
+                        onOpenChange={(open) => setStatusControlMenu(open ? 'bed-temp' : null)}
+                        onShowHistory={() => setHeaterHistoryModal({ initialKind: 'bed', availableKinds: availableHeaterKinds })}
+                        isPending={bedTemperatureMutation.isPending || heaterTargetMutation.isPending}
+                        options={buildPresetOptions(bedTempPresets, 'C', t('common.off'))}
+                        onSetAll={(target) => bedTemperatureMutation.mutate(target)}
+                        onSetZone={(heaterId, target) => heaterTargetMutation.mutate({ heaterId, target })}
+                      />
+                    ) : (
+                      <div
+                        className={statusControlClass}
+                        title={statusControlTitle}
+                        onClick={() => canUseStatusControls && setStatusControlMenu(statusControlMenu === 'bed-temp' ? null : 'bed-temp')}
                       >
-                        <LineChartIcon className="w-[var(--pc-i25,0.625rem)] h-[var(--pc-i25,0.625rem)]" />
-                      </button>
-                      <HeaterThermometer className="w-[var(--pc-i35,0.875rem)] h-[var(--pc-i35,0.875rem)] mb-0.5" color="text-blue-400" isHeating={bedHeating} />
-                      <p className="text-[length:var(--pc-t9,9px)] text-bambu-gray">{t('printers.temperatures.bed')}</p>
-                      <p className="text-[length:var(--pc-t11,11px)] text-white">
-                        {Math.round(status.temperatures.bed || 0)}°C
-                      </p>
-                      {statusControlMenu === 'bed-temp' && (
-                        <IndicatorControlPopover
-                          title={t('printers.control.setBedTemperature')}
-                          unit="°C"
-                          customMin={0}
-                          customMax={140}
-                          isPending={bedTemperatureMutation.isPending}
-                          options={buildPresetOptions(bedTempPresets, 'C', t('common.off'))}
-                          onClose={() => setStatusControlMenu(null)}
-                          onSubmit={(target) => bedTemperatureMutation.mutate(target)}
-                        />
-                      )}
-                    </div>
+                        <button
+                          type="button"
+                          className="absolute top-0.5 right-0.5 p-0.5 rounded text-bambu-gray hover:text-white hover:bg-white/10 transition-colors"
+                          title={t('printers.heaterHistory.openLabel', 'View heater history')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setHeaterHistoryModal({ initialKind: 'bed', availableKinds: availableHeaterKinds });
+                          }}
+                        >
+                          <LineChartIcon className="w-[var(--pc-i25,0.625rem)] h-[var(--pc-i25,0.625rem)]" />
+                        </button>
+                        <HeaterThermometer className="w-[var(--pc-i35,0.875rem)] h-[var(--pc-i35,0.875rem)] mb-0.5" color="text-blue-400" isHeating={bedHeating} />
+                        <p className="text-[length:var(--pc-t9,9px)] text-bambu-gray">{t('printers.temperatures.bed')}</p>
+                        <p className="text-[length:var(--pc-t11,11px)] text-white">
+                          {Math.round(status.temperatures.bed || 0)}°C
+                        </p>
+                        {statusControlMenu === 'bed-temp' && (
+                          <IndicatorControlPopover
+                            title={t('printers.control.setBedTemperature')}
+                            unit="°C"
+                            customMin={0}
+                            customMax={140}
+                            isPending={bedTemperatureMutation.isPending}
+                            options={buildPresetOptions(bedTempPresets, 'C', t('common.off'))}
+                            onClose={() => setStatusControlMenu(null)}
+                            onSubmit={(target) => bedTemperatureMutation.mutate(target)}
+                          />
+                        )}
+                      </div>
+                    )}
                     {status.temperatures.chamber !== undefined && (() => {
                       // Sensor-only models (X1C, P2S) show the chamber reading
                       // but can't act on M141, so we keep the card read-only there.
@@ -5874,16 +6205,18 @@ function PrinterCard({
                     )}
                   </div>
                   <div className="mt-2 flex items-center gap-1.5">
-                    {fanItems.map(({ key, label, value, Icon, activeClass }) => {
+                    {fanItems.map(({ key, label, value, Icon, activeClass, fanId, settable }) => {
                       const active = value > 0;
+                      // A fan the printer runs by itself (a hotend or electronics fan) is only shown.
+                      const canSetFan = canUseStatusControls && settable !== false;
                       return (
                         <div
                           key={key}
                           className={`relative px-2 py-1.5 bg-bambu-dark rounded-lg flex-1 min-w-0 flex items-center justify-center gap-1 transition-colors ${
-                            canUseStatusControls ? 'cursor-pointer hover:bg-bambu-dark-tertiary' : 'cursor-default opacity-80'
+                            canSetFan ? 'cursor-pointer hover:bg-bambu-dark-tertiary' : 'cursor-default opacity-80'
                           }`}
                           title={canUseStatusControls ? label : statusControlTitle}
-                          onClick={() => canUseStatusControls && setStatusControlMenu(statusControlMenu === `fan-${key}` ? null : `fan-${key}`)}
+                          onClick={() => canSetFan && setStatusControlMenu(statusControlMenu === `fan-${key}` ? null : `fan-${key}`)}
                         >
                           <Icon className={`w-[var(--pc-i3,0.75rem)] h-[var(--pc-i3,0.75rem)] shrink-0 ${active ? activeClass : 'text-bambu-gray/50'}`} />
                           <span className={`text-[length:var(--pc-t10,10px)] leading-none ${active ? 'text-white' : 'text-bambu-gray/50'}`}>
@@ -5895,15 +6228,30 @@ function PrinterCard({
                               unit="%"
                               customMin={0}
                               customMax={100}
-                              isPending={fanSpeedMutation.isPending}
+                              isPending={fanSpeedMutation.isPending || fanByIdMutation.isPending}
                               options={buildPresetOptions(fanSpeedPresets, '%', t('common.off'))}
                               onClose={() => setStatusControlMenu(null)}
-                              onSubmit={(speed) => fanSpeedMutation.mutate({ fan: key as 'part' | 'aux' | 'aux2' | 'chamber', speed })}
+                              onSubmit={(speed) =>
+                                fanId
+                                  ? fanByIdMutation.mutate({ fanId, speed })
+                                  : fanSpeedMutation.mutate({ fan: key as 'part' | 'aux' | 'aux2' | 'chamber', speed })
+                              }
                             />
                           )}
                         </div>
                       );
                     })}
+                    {(status.filament_sensors ?? []).map((sensor) => (
+                      <FilamentSensorBadge
+                        key={sensor.id}
+                        sensor={sensor}
+                        canControl={status.connected && hasPermission('printers:control')}
+                        open={statusControlMenu === `sensor-${sensor.id}`}
+                        onOpenChange={(open) => setStatusControlMenu(open ? `sensor-${sensor.id}` : null)}
+                        isPending={filamentSensorMutation.isPending}
+                        onSetEnabled={(enabled) => filamentSensorMutation.mutate({ sensorId: sensor.id, enabled })}
+                      />
+                    ))}
                   </div>
                 </>
               );
@@ -6052,12 +6400,16 @@ function PrinterCard({
                                   {/* #2579: Bambu firmware does not enforce soft endstops on
                                       G-code sent over MQTT, so manual moves can drive past the
                                       travel limits and cause a collision. Not fixable from our
-                                      side — warn prominently. */}
-                                  <div className="flex items-start gap-1.5 bg-yellow-500/10 px-3 py-2 text-[length:var(--pc-t11,11px)] leading-snug text-yellow-700 dark:text-yellow-400">
-                                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                                    <span>{t('printers.bedJog.limitWarning')}</span>
-                                  </div>
-                                  <div className="h-px bg-bambu-dark-tertiary" />
+                                      side — warn prominently. Klipper keeps to its limits. */}
+                                  {(printer.vendor ?? 'bambu') === 'bambu' && (
+                                    <>
+                                      <div className="flex items-start gap-1.5 bg-yellow-500/10 px-3 py-2 text-[length:var(--pc-t11,11px)] leading-snug text-yellow-700 dark:text-yellow-400">
+                                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                        <span>{t('printers.bedJog.limitWarning')}</span>
+                                      </div>
+                                      <div className="h-px bg-bambu-dark-tertiary" />
+                                    </>
+                                  )}
                                   <div className="flex justify-center px-3 py-2.5">
                                     <div className="flex items-center justify-center gap-3">
                                     <div className="grid grid-cols-3 gap-1">
@@ -6215,6 +6567,19 @@ function PrinterCard({
                           )}
                         </button>
                       </div>
+
+                      {/* Calibrations, restarts and the printer's macros (Klipper) */}
+                      {capabilities.can_machine_actions && (
+                        <button
+                          data-testid="machine-actions-button"
+                          onClick={() => setShowMachineActions(true)}
+                          disabled={!status.connected || !hasPermission('printers:control')}
+                          className={`${iconControlClass} bg-bambu-dark text-bambu-gray hover:bg-bambu-dark-tertiary hover:text-white`}
+                          title={hasPermission('printers:control') ? t('printers.machineActions.title') : t('printers.permission.noControl')}
+                        >
+                          <Wrench className="w-[var(--pc-i4,1rem)] h-[var(--pc-i4,1rem)]" />
+                        </button>
+                      )}
 
                       {/* Print Speed */}
                       {(() => (
@@ -8560,6 +8925,15 @@ function PrinterCard({
         isOpen={showSkipObjectsModal}
         onClose={() => setShowSkipObjectsModal(false)}
       />
+
+      {showMachineActions && (
+        <MachineActionsModal
+          printerId={printer.id}
+          printerName={printer.name}
+          canControl={hasPermission('printers:control')}
+          onClose={() => setShowMachineActions(false)}
+        />
+      )}
 
       {/* HMS Error Modal */}
       {showHMSModal && (

@@ -932,6 +932,11 @@ export interface PrinterStatus {
   left_aux_fan_speed: number | null;
   // Chamber exhaust fan present (P2S/X2D External Exhaust Fan kit, airduct part 3).
   exhaust_fan_present: boolean;
+  // Every heater, fan and filament sensor, from printers that report them one
+  // by one (Klipper: several print heads, a bed in zones). Empty for the rest.
+  heaters?: PrinterHeater[];
+  fans?: PrinterFan[];
+  filament_sensors?: PrinterFilamentSensor[];
   firmware_version: string | null;   // Firmware version from MQTT
   // Developer LAN mode: true = enabled, false = disabled, null = unknown
   developer_mode: boolean | null;
@@ -980,6 +985,67 @@ export interface PandaBreathStatus {
   devices: (PandaBreathState & { bound: boolean; printer_id: number | null; printer_name: string | null })[];
 }
 
+export interface PrinterHeater {
+  // The id to set it by (setHeaterTarget).
+  id: string;
+  kind: 'nozzle' | 'bed' | 'chamber' | 'other' | 'sensor';
+  // Print head number for nozzles (0 is head 1), zone number for bed zones.
+  index: number;
+  temperature: number;
+  target: number | null;
+  max_temp: number | null;
+  settable: boolean;
+  // Bed zones: where the zone is and the part of the bed it covers
+  // ([x0, y0, x1, y1] as fractions of the bed, y = 0 at the front).
+  position: 'front_left' | 'front_right' | 'back_left' | 'back_right' | null;
+  area: [number, number, number, number] | null;
+}
+
+export interface PrinterFan {
+  id: string;
+  kind: 'part' | 'hotend' | 'controller' | 'chamber' | 'other';
+  // Print head number for part and hotend fans.
+  index: number;
+  // The fan's name in the printer's configuration.
+  name: string;
+  speed: number;
+  settable: boolean;
+}
+
+export interface PrinterFilamentSensor {
+  id: string;
+  name: string;
+  enabled: boolean;
+  detected: boolean | null;
+}
+
+// One camera a printer can be watched through (GET /printers/{id}/cameras), the
+// main one first. A Klipper printer lists each camera Moonraker has; an
+// external camera set in LayerPal is the main one when it is on.
+export interface PrinterCamera {
+  // Goes in ?camera= on the stream and snapshot URLs.
+  id: string;
+  // builtin: a Bambu printer's own; external: the one set in LayerPal;
+  // driver: one the printer serves (Klipper, FlashForge).
+  kind: 'builtin' | 'external' | 'driver';
+  // The printer's own name for it; may be blank.
+  name: string;
+  // Degrees clockwise, and the flips, to show it the right way up.
+  rotation: number;
+  flip_horizontal: boolean;
+  flip_vertical: boolean;
+}
+
+export interface MachineAction {
+  id: string;
+  kind: 'calibration' | 'system' | 'macro';
+  // Macros: the macro's name and description; empty for the others.
+  name: string;
+  description: string;
+  needs_idle: boolean;
+  available: boolean;
+}
+
 export interface PrinterCapabilities {
   can_pause: boolean;
   can_resume: boolean;
@@ -1001,6 +1067,9 @@ export interface PrinterCapabilities {
   can_preview_files: boolean;
   can_browse_files: boolean;
   can_stream_camera: boolean;
+  // Older servers don't send these: fans count as settable, actions as absent.
+  can_fan_control?: boolean;
+  can_machine_actions?: boolean;
   unsupported_reasons?: Record<string, string>;
 }
 
@@ -6322,6 +6391,38 @@ export const api = {
       method: 'POST',
     }),
 
+  // One fan of a printer that lists its fans (status.fans), by its id.
+  setFanById: (printerId: number, fanId: string, speed: number) =>
+    request<{ success: boolean; message: string }>(
+      `/printers/${printerId}/fan-speed?fan=${encodeURIComponent(fanId)}&speed=${speed}`,
+      { method: 'POST' }
+    ),
+
+  // One heater of a printer that lists its heaters (status.heaters): a print head, a bed zone.
+  setHeaterTarget: (printerId: number, heaterId: string, target: number) =>
+    request<{ success: boolean; message: string }>(
+      `/printers/${printerId}/temperature?heater=${encodeURIComponent(heaterId)}&target=${target}`,
+      { method: 'POST' }
+    ),
+
+  setFilamentSensor: (printerId: number, sensorId: string, enabled: boolean) =>
+    request<{ success: boolean; message: string }>(
+      `/printers/${printerId}/filament-sensor?sensor=${encodeURIComponent(sensorId)}&enabled=${enabled}`,
+      { method: 'POST' }
+    ),
+
+  getPrinterCameras: (printerId: number) =>
+    request<{ cameras: PrinterCamera[] }>(`/printers/${printerId}/cameras`),
+
+  getMachineActions: (printerId: number) =>
+    request<{ actions: MachineAction[] }>(`/printers/${printerId}/machine-actions`),
+
+  runMachineAction: (printerId: number, actionId: string) =>
+    request<{ success: boolean; message: string }>(
+      `/printers/${printerId}/machine-actions/${encodeURIComponent(actionId)}`,
+      { method: 'POST' }
+    ),
+
   selectExtruder: (printerId: number, extruder: number) =>
     request<{ success: boolean; message: string }>(`/printers/${printerId}/select-extruder?extruder=${extruder}`, {
       method: 'POST',
@@ -6416,7 +6517,8 @@ export const api = {
   // Skip Objects
   getPrintableObjects: (printerId: number) =>
     request<{
-      objects: Array<{ id: number; name: string; x: number | null; y: number | null; skipped: boolean }>;
+      // polygon: the object's outline in mm, from printers that report one (Klipper).
+      objects: Array<{ id: number; name: string; x: number | null; y: number | null; skipped: boolean; polygon?: [number, number][] }>;
       total: number;
       skipped_count: number;
       is_printing: boolean;

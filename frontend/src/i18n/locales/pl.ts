@@ -1064,6 +1064,81 @@ export default {
       closed: 'Zamknięte',
     },
     // Fans
+    bedZones: {
+      title: 'Strefy stołu',
+      setTitle: 'Ustaw temperatury stref stołu',
+      allZones: 'Wszystkie strefy',
+      front_left: 'Przód lewo',
+      front_right: 'Przód prawo',
+      back_left: 'Tył lewo',
+      back_right: 'Tył prawo',
+      zone: 'Strefa {{n}}',
+      heatingCount: 'Grzeje {{heating}} z {{total}} stref',
+      hint: 'Wydruk grzeje tylko strefy pod częścią. Tutaj możesz ręcznie nagrzać strefę.',
+    },
+    heads: {
+      title: 'Głowice',
+      setTitle: 'Ustaw temperatury głowic',
+      head: 'Głowica {{n}}',
+    },
+    fanKinds: {
+      hotend: 'Wentylator hotendu',
+      headPart: 'Wentylator części głowicy {{n}}',
+      headHotend: 'Wentylator hotendu głowicy {{n}}',
+      electronics: 'Wentylator elektroniki',
+    },
+    filamentSensor: {
+      title: 'Czujnik filamentu',
+      loaded: 'Jest filament',
+      empty: 'Brak filamentu',
+      off: 'Czujnik wyłączony',
+      turnOff: 'Wyłącz czujnik',
+      turnOn: 'Włącz czujnik',
+      hint: 'Gdy jest włączony, drukarka wstrzymuje druk, kiedy skończy się filament.',
+    },
+    machineActions: {
+      title: 'Konserwacja',
+      run: 'Uruchom',
+      started: 'Uruchomiono: {{name}}',
+      unavailable: 'Nie podczas druku ani gdy drukarka nie jest gotowa',
+      loadFailed: 'Nie udało się wczytać działań drukarki',
+      confirmMessage: 'To porusza drukarką lub ją restartuje. Upewnij się, że nic nie stoi na drodze i nikt nie wkłada do niej rąk.',
+      groups: {
+        calibration: 'Kalibracja',
+        system: 'System',
+        macro: 'Makra',
+      },
+      actions: {
+        home: {
+          name: 'Bazuj wszystkie osie',
+          description: 'Przesuwa każdą oś do jej krańcówki.',
+        },
+        z_tilt: {
+          name: 'Wypoziomuj bramę',
+          description: 'Sonduje obie strony stołu i wyrównuje silniki Z.',
+        },
+        quad_gantry_level: {
+          name: 'Wypoziomuj bramę',
+          description: 'Sonduje cztery narożniki i poziomuje bramę.',
+        },
+        bed_mesh: {
+          name: 'Zmierz siatkę stołu',
+          description: 'Sonduje cały stół. Potem zapisz wyniki, aby zachować siatkę.',
+        },
+        save_config: {
+          name: 'Zapisz wyniki kalibracji',
+          description: 'Zapisuje wyniki w konfiguracji drukarki i restartuje Klippera.',
+        },
+        motors_off: {
+          name: 'Wyłącz silniki',
+          description: 'Osie można wtedy przesuwać ręcznie. Przed następnym drukiem wykonaj bazowanie.',
+        },
+        firmware_restart: {
+          name: 'Uruchom ponownie firmware',
+          description: 'Restartuje Klippera i jego płytki. Usuwa stan wyłączenia i zatrzymuje wszystko, co działa.',
+        },
+      },
+    },
     fans: {
       partCooling: 'Wentylator chłodzenia modelu',
       auxiliary: 'Wentylator pomocniczy',
@@ -4234,6 +4309,12 @@ export default {
     stopRecording: 'Zatrzymaj nagrywanie',
     chamberLight: 'Przełącz oświetlenie komory',
     unavailable: 'Kamera niedostępna',
+    cameras: {
+      choose: 'Wybierz kamerę',
+      printer: 'Kamera drukarki',
+      external: 'Kamera zewnętrzna',
+      numbered: 'Kamera {{n}}',
+    },
     diagnose: {
       button: 'Diagnozuj',
       modalTitle: 'Diagnostyka kamery',

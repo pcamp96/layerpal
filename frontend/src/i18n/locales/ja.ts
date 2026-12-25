@@ -1056,6 +1056,81 @@ export default {
       closed: '閉',
     },
     // Fans
+    bedZones: {
+      title: 'ベッドゾーン',
+      setTitle: 'ベッドゾーンの温度を設定',
+      allZones: '全ゾーン',
+      front_left: '手前左',
+      front_right: '手前右',
+      back_left: '奥左',
+      back_right: '奥右',
+      zone: 'ゾーン {{n}}',
+      heatingCount: '{{total}} ゾーン中 {{heating}} ゾーンを加熱中',
+      hint: '印刷ではパーツの下のゾーンだけを加熱します。ここでゾーンを手動で加熱できます。',
+    },
+    heads: {
+      title: 'プリントヘッド',
+      setTitle: 'プリントヘッドの温度を設定',
+      head: 'ヘッド {{n}}',
+    },
+    fanKinds: {
+      hotend: 'ホットエンドファン',
+      headPart: 'ヘッド {{n}} のパーツファン',
+      headHotend: 'ヘッド {{n}} のホットエンドファン',
+      electronics: '電装ファン',
+    },
+    filamentSensor: {
+      title: 'フィラメントセンサー',
+      loaded: 'フィラメントあり',
+      empty: 'フィラメント切れ',
+      off: 'センサーオフ',
+      turnOff: 'センサーをオフにする',
+      turnOn: 'センサーをオンにする',
+      hint: 'オンの間は、フィラメントが切れるとプリンターが一時停止します。',
+    },
+    machineActions: {
+      title: 'メンテナンス',
+      run: '実行',
+      started: '{{name}} を開始しました',
+      unavailable: '印刷中やプリンターの準備ができていないときは実行できません',
+      loadFailed: 'プリンターの操作を読み込めませんでした',
+      confirmMessage: 'プリンターが動くか再起動します。周りに物がなく、誰も手を入れていないことを確認してください。',
+      groups: {
+        calibration: 'キャリブレーション',
+        system: 'システム',
+        macro: 'マクロ',
+      },
+      actions: {
+        home: {
+          name: '全軸をホームに戻す',
+          description: '各軸をエンドストップまで動かします。',
+        },
+        z_tilt: {
+          name: 'ガントリーを水平にする',
+          description: 'ベッドの両側をプローブし、Z モーターを揃えます。',
+        },
+        quad_gantry_level: {
+          name: 'ガントリーを水平にする',
+          description: '四隅をプローブしてガントリーを水平にします。',
+        },
+        bed_mesh: {
+          name: 'ベッドメッシュを測定',
+          description: 'ベッド全体をプローブします。メッシュを残すには後で結果を保存してください。',
+        },
+        save_config: {
+          name: 'キャリブレーション結果を保存',
+          description: '結果をプリンターの設定に書き込み、Klipper を再起動します。',
+        },
+        motors_off: {
+          name: 'モーターをオフにする',
+          description: '軸を手で動かせるようになります。次の印刷の前にホームに戻してください。',
+        },
+        firmware_restart: {
+          name: 'ファームウェアを再起動',
+          description: 'Klipper とボードを再起動します。シャットダウンを解除し、実行中の処理を止めます。',
+        },
+      },
+    },
     fans: {
       partCooling: 'パーツ冷却ファン',
       auxiliary: '補助ファン',
@@ -4202,6 +4277,12 @@ export default {
     stopRecording: '録画停止',
     chamberLight: 'チャンバーライト切替',
     unavailable: 'カメラは利用できません',
+    cameras: {
+      choose: 'カメラを選択',
+      printer: 'プリンターのカメラ',
+      external: '外部カメラ',
+      numbered: 'カメラ {{n}}',
+    },
     diagnose: {
       button: '診断',
       modalTitle: 'カメラ診断',

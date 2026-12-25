@@ -1057,6 +1057,81 @@ export default {
       closed: 'Chiusa',
     },
     // Fans
+    bedZones: {
+      title: 'Zone del piatto',
+      setTitle: 'Imposta le temperature delle zone del piatto',
+      allZones: 'Tutte le zone',
+      front_left: 'Davanti a sinistra',
+      front_right: 'Davanti a destra',
+      back_left: 'Dietro a sinistra',
+      back_right: 'Dietro a destra',
+      zone: 'Zona {{n}}',
+      heatingCount: '{{heating}} zone su {{total}} in riscaldamento',
+      hint: 'Una stampa scalda solo le zone sotto il pezzo. Qui puoi scaldare una zona a mano.',
+    },
+    heads: {
+      title: 'Testine',
+      setTitle: 'Imposta le temperature delle testine',
+      head: 'Testina {{n}}',
+    },
+    fanKinds: {
+      hotend: 'Ventola dell\'hotend',
+      headPart: 'Ventola pezzo testina {{n}}',
+      headHotend: 'Ventola hotend testina {{n}}',
+      electronics: 'Ventola dell\'elettronica',
+    },
+    filamentSensor: {
+      title: 'Sensore filamento',
+      loaded: 'Filamento presente',
+      empty: 'Filamento finito',
+      off: 'Sensore spento',
+      turnOff: 'Spegni il sensore',
+      turnOn: 'Accendi il sensore',
+      hint: 'Finché è acceso, la stampante va in pausa quando il filamento finisce.',
+    },
+    machineActions: {
+      title: 'Manutenzione',
+      run: 'Esegui',
+      started: '{{name}} avviato',
+      unavailable: 'Non durante una stampa né quando la stampante non è pronta',
+      loadFailed: 'Impossibile caricare le azioni della stampante',
+      confirmMessage: 'Questo muove o riavvia la stampante. Assicurati che non ci sia nulla d\'intralcio e che nessuno ci metta le mani.',
+      groups: {
+        calibration: 'Calibrazione',
+        system: 'Sistema',
+        macro: 'Macro',
+      },
+      actions: {
+        home: {
+          name: 'Homing di tutti gli assi',
+          description: 'Porta ogni asse al suo finecorsa.',
+        },
+        z_tilt: {
+          name: 'Livella il portale',
+          description: 'Tasta i due lati del piatto e allinea i motori Z.',
+        },
+        quad_gantry_level: {
+          name: 'Livella il portale',
+          description: 'Tasta i quattro angoli e livella il portale.',
+        },
+        bed_mesh: {
+          name: 'Misura la mesh del piatto',
+          description: 'Tasta tutto il piatto. Salva poi i risultati per conservare la mesh.',
+        },
+        save_config: {
+          name: 'Salva i risultati della calibrazione',
+          description: 'Scrive i risultati nella configurazione della stampante e riavvia Klipper.',
+        },
+        motors_off: {
+          name: 'Spegni i motori',
+          description: 'Gli assi si possono poi muovere a mano. Esegui l\'homing prima della prossima stampa.',
+        },
+        firmware_restart: {
+          name: 'Riavvia il firmware',
+          description: 'Riavvia Klipper e le sue schede. Risolve uno shutdown e ferma tutto ciò che è in corso.',
+        },
+      },
+    },
     fans: {
       partCooling: 'Ventola raffreddamento parte',
       auxiliary: 'Ventola ausiliaria',
@@ -4189,6 +4264,12 @@ export default {
     stopRecording: 'Ferma registrazione',
     chamberLight: 'Accendi/Spegni luce camera',
     unavailable: 'Telecamera non disponibile',
+    cameras: {
+      choose: 'Scegli la telecamera',
+      printer: 'Telecamera della stampante',
+      external: 'Telecamera esterna',
+      numbered: 'Telecamera {{n}}',
+    },
     diagnose: {
       button: 'Diagnostica',
       modalTitle: 'Diagnostica telecamera',

@@ -6,9 +6,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act, screen } from '@testing-library/react';
+import { renderHook, act, screen, waitFor } from '@testing-library/react';
 import React from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { ToastProvider } from '../../contexts/ToastContext';
 
 // Track WebSocket instances created during tests
@@ -304,6 +304,68 @@ describe('useWebSocket hook', () => {
       >;
       expect(cachedData.wifi_signal).toBe(-65); // Preserved
       expect(cachedData.state).toBe('RUNNING'); // Updated
+    });
+
+    describe('a page that opens after a live update', () => {
+      const FULL = { state: 'IDLE', progress: 0, capabilities: { can_machine_actions: true } };
+
+      beforeEach(() => {
+        // Keeps a status nothing shows yet (see the hidden tab block below).
+        queryClient = new QueryClient({
+          defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+        });
+        // Hidden, so the update is written at once instead of after the 100ms window.
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      });
+
+      afterEach(() => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+      });
+
+      async function openPageAfterUpdate() {
+        const { useWebSocket } = await import('../../hooks/useWebSocket');
+        const socket = renderHook(() => useWebSocket(), { wrapper: createWrapper(queryClient) });
+        const ws = await waitForWs();
+        act(() => {
+          ws.open();
+          ws.simulateMessage({ type: 'printer_status', printer_id: 1, data: { state: 'RUNNING', progress: 49 } });
+        });
+        await waitFor(() =>
+          expect(queryClient.getQueryData(['printerStatus', 1])).toMatchObject({ state: 'RUNNING', progress: 49 }),
+        );
+
+        const read = vi.fn(async () => ({ ...FULL, state: 'RUNNING', progress: 49 }));
+        // The app's staleTime (App.tsx).
+        const page = renderHook(
+          () => useQuery({ queryKey: ['printerStatus', 1], queryFn: read, staleTime: 60_000 }),
+          { wrapper: createWrapper(queryClient) },
+        );
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        return { read, page, socket };
+      }
+
+      it('reads the full status when only live updates have filled the cache', async () => {
+        const { read, page, socket } = await openPageAfterUpdate();
+
+        await waitFor(() =>
+          expect(page.result.current.data).toMatchObject({ progress: 49, capabilities: FULL.capabilities }),
+        );
+        expect(read).toHaveBeenCalledTimes(1);
+        page.unmount();
+        socket.unmount();
+      });
+
+      it('does not read again when the full status is already there', async () => {
+        queryClient.setQueryData(['printerStatus', 1], FULL);
+        const { read, page, socket } = await openPageAfterUpdate();
+
+        expect(read).not.toHaveBeenCalled();
+        expect(page.result.current.data).toMatchObject({ progress: 49, capabilities: FULL.capabilities });
+        page.unmount();
+        socket.unmount();
+      });
     });
 
     it('invalidates archives on print_complete message', async () => {

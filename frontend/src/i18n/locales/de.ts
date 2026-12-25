@@ -1057,6 +1057,81 @@ export default {
       closed: 'Zu',
     },
     // Fans
+    bedZones: {
+      title: 'Bettzonen',
+      setTitle: 'Temperaturen der Bettzonen einstellen',
+      allZones: 'Alle Zonen',
+      front_left: 'Vorne links',
+      front_right: 'Vorne rechts',
+      back_left: 'Hinten links',
+      back_right: 'Hinten rechts',
+      zone: 'Zone {{n}}',
+      heatingCount: '{{heating}} von {{total}} Zonen heizen',
+      hint: 'Ein Druck heizt nur die Zonen unter dem Teil. Hier lässt sich eine Zone von Hand heizen.',
+    },
+    heads: {
+      title: 'Druckköpfe',
+      setTitle: 'Temperaturen der Druckköpfe einstellen',
+      head: 'Kopf {{n}}',
+    },
+    fanKinds: {
+      hotend: 'Hotend-Lüfter',
+      headPart: 'Bauteillüfter Kopf {{n}}',
+      headHotend: 'Hotend-Lüfter Kopf {{n}}',
+      electronics: 'Elektroniklüfter',
+    },
+    filamentSensor: {
+      title: 'Filamentsensor',
+      loaded: 'Filament da',
+      empty: 'Filament leer',
+      off: 'Sensor aus',
+      turnOff: 'Sensor ausschalten',
+      turnOn: 'Sensor einschalten',
+      hint: 'Solange er an ist, pausiert der Drucker, wenn das Filament ausgeht.',
+    },
+    machineActions: {
+      title: 'Wartung',
+      run: 'Ausführen',
+      started: '{{name}} gestartet',
+      unavailable: 'Nicht während eines Drucks oder solange der Drucker nicht bereit ist',
+      loadFailed: 'Die Aktionen des Druckers konnten nicht geladen werden',
+      confirmMessage: 'Das bewegt den Drucker oder startet ihn neu. Achten Sie darauf, dass nichts im Weg ist und niemand hineingreift.',
+      groups: {
+        calibration: 'Kalibrierung',
+        system: 'Systemaktionen',
+        macro: 'Makros',
+      },
+      actions: {
+        home: {
+          name: 'Alle Achsen referenzieren',
+          description: 'Fährt jede Achse an ihren Endschalter.',
+        },
+        z_tilt: {
+          name: 'Portal ausrichten',
+          description: 'Tastet beide Seiten des Betts ab und gleicht die Z-Motoren an.',
+        },
+        quad_gantry_level: {
+          name: 'Portal ausrichten',
+          description: 'Tastet die vier Ecken ab und richtet das Portal aus.',
+        },
+        bed_mesh: {
+          name: 'Bettnetz messen',
+          description: 'Tastet das ganze Bett ab. Speichern Sie danach die Ergebnisse, um das Netz zu behalten.',
+        },
+        save_config: {
+          name: 'Kalibrierergebnisse speichern',
+          description: 'Schreibt die Ergebnisse in die Konfiguration des Druckers und startet Klipper neu.',
+        },
+        motors_off: {
+          name: 'Motoren abschalten',
+          description: 'Die Achsen lassen sich dann von Hand bewegen. Vor dem nächsten Druck referenzieren.',
+        },
+        firmware_restart: {
+          name: 'Firmware neu starten',
+          description: 'Startet Klipper und seine Platinen neu. Behebt einen Shutdown und stoppt alles, was gerade läuft.',
+        },
+      },
+    },
     fans: {
       partCooling: 'Bauteilkühlung',
       auxiliary: 'Hilfsventilator',
@@ -4202,6 +4277,12 @@ export default {
     stopRecording: 'Aufnahme stoppen',
     chamberLight: 'Kammerbeleuchtung umschalten',
     unavailable: 'Kamera nicht verfügbar',
+    cameras: {
+      choose: 'Kamera wählen',
+      printer: 'Druckerkamera',
+      external: 'Externe Kamera',
+      numbered: 'Kamera {{n}}',
+    },
     diagnose: {
       button: 'Diagnose',
       modalTitle: 'Kamera-Diagnose',

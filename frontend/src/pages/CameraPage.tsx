@@ -14,6 +14,8 @@ import { useStreamImgRef } from '../hooks/useStreamImgRef';
 import { useCameraViewerId } from '../hooks/useCameraViewerId';
 import { useOwnPrintCamera } from '../hooks/useOwnPrintCamera';
 import { isSideways, useSidewaysBox } from '../hooks/useSidewaysBox';
+import { cameraOrientation, cameraParam, selectedCamera, usePrinterCameras } from '../hooks/usePrinterCameras';
+import { CameraPicker } from '../components/CameraPicker';
 import { isStandaloneWebApp, readOpenerTabId, requestCameraPopIn } from '../utils/camera';
 
 const MAX_RECONNECT_ATTEMPTS = 5;
@@ -67,6 +69,8 @@ function CameraView({ onPoppedIn }: { onPoppedIn: () => void }) {
   const streamTokenValue = streamTokenData?.token ?? getStreamToken();
 
   const [streamMode, setStreamMode] = useState<'stream' | 'snapshot'>('stream');
+  // Which of the printer's cameras to show; null: its main camera.
+  const [cameraId, setCameraId] = useState<string | null>(null);
   const [showSkipObjectsModal, setShowSkipObjectsModal] = useState(false);
   const [showDiagnoseModal, setShowDiagnoseModal] = useState(false);
   const [streamError, setStreamError] = useState(false);
@@ -110,6 +114,8 @@ function CameraView({ onPoppedIn }: { onPoppedIn: () => void }) {
     queryFn: () => api.getPrinter(id),
     enabled: id > 0,
   });
+  const cameras = usePrinterCameras(id);
+  const camera = selectedCamera(cameras, cameraId);
 
   // Fetch printer status for light toggle and skip objects
   const { data: status } = useQuery({
@@ -440,6 +446,36 @@ function CameraView({ onPoppedIn }: { onPoppedIn: () => void }) {
     }
   };
 
+  // Another of the printer's cameras: start over as a mode switch does.
+  const switchCamera = (nextId: string) => {
+    if (nextId === camera?.id || transitioning) return;
+    setTransitioning(true);
+    setStreamLoading(true);
+    setStreamError(false);
+    setReconnectAttempts(0);
+    snapshotRetriedRef.current = false;
+    setIsReconnecting(false);
+    setZoomLevel(1);
+    setPanOffset({ x: 0, y: 0 });
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+    }
+    if (countdownIntervalRef.current) {
+      clearInterval(countdownIntervalRef.current);
+    }
+    if (imgRef.current) {
+      imgRef.current.src = '';
+    }
+    if (streamMode === 'stream') {
+      stopStream();
+    }
+    setTimeout(() => {
+      setCameraId(nextId);
+      setImageKey(Date.now());
+      setTransitioning(false);
+    }, 100);
+  };
+
   const switchToMode = (newMode: 'stream' | 'snapshot') => {
     if (streamMode === newMode || transitioning) return;
     setTransitioning(true);
@@ -684,8 +720,8 @@ function CameraView({ onPoppedIn }: { onPoppedIn: () => void }) {
   const currentUrl = transitioning || waitingForStreamToken
     ? ''
     : streamMode === 'stream'
-      ? appendToken(`/api/v1/printers/${id}/camera/stream?fps=${fps}&t=${imageKey}&viewer=${viewerId}`)
-      : appendToken(`/api/v1/printers/${id}/camera/snapshot?t=${imageKey}`);
+      ? appendToken(`/api/v1/printers/${id}/camera/stream?fps=${fps}&t=${imageKey}&viewer=${viewerId}${cameraParam(cameras, cameraId)}`)
+      : appendToken(`/api/v1/printers/${id}/camera/snapshot?t=${imageKey}${cameraParam(cameras, cameraId)}`);
   // The img gets its src from here, at commit, never from a prop (#3431).
   const attachImg = useStreamImgRef(imgRef, currentUrl);
 
@@ -695,7 +731,7 @@ function CameraView({ onPoppedIn }: { onPoppedIn: () => void }) {
   // viewport is the wrong box: the header and padding leave the area smaller,
   // and a wide window cut the picture off at the top and bottom (#3362).
   const videoAreaRef = useRef<HTMLDivElement>(null);
-  const sideways = isSideways(printer?.camera_rotation);
+  const sideways = isSideways(camera ? camera.rotation : printer?.camera_rotation);
   const videoArea = useSidewaysBox(videoAreaRef, sideways && id > 0);
 
   // Read at load: the tab that opened this window is the one its
@@ -762,6 +798,7 @@ function CameraView({ onPoppedIn }: { onPoppedIn: () => void }) {
           {printer?.name || `Printer ${id}`}
         </h1>
         <div className="flex items-center gap-2">
+          <CameraPicker cameras={cameras} value={camera?.id} onChange={switchCamera} disabled={isDisabled} />
           {/* Mode toggle */}
           <div className="flex bg-bambu-dark rounded p-0.5">
             <button
@@ -934,7 +971,7 @@ function CameraView({ onPoppedIn }: { onPoppedIn: () => void }) {
             alt={t('camera.cameraStream')}
             className="max-w-full max-h-full object-contain select-none"
             style={{
-              transform: `scale(${zoomLevel}) translate(${panOffset.x / zoomLevel}px, ${panOffset.y / zoomLevel}px) rotate(${printer?.camera_rotation || 0}deg)`,
+              transform: `scale(${zoomLevel}) translate(${panOffset.x / zoomLevel}px, ${panOffset.y / zoomLevel}px) ${cameraOrientation(camera, printer?.camera_rotation)}`,
               ...(sideways
                 ? videoArea
                   ? { maxWidth: videoArea.height, maxHeight: videoArea.width }

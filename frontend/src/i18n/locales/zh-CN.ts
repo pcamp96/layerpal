@@ -1057,6 +1057,81 @@ export default {
       closed: '关',
     },
     // Fans
+    bedZones: {
+      title: '热床分区',
+      setTitle: '设置热床分区温度',
+      allZones: '全部分区',
+      front_left: '前左',
+      front_right: '前右',
+      back_left: '后左',
+      back_right: '后右',
+      zone: '分区 {{n}}',
+      heatingCount: '{{total}} 个分区中有 {{heating}} 个在加热',
+      hint: '打印时只加热零件下方的分区。可在此手动加热某个分区。',
+    },
+    heads: {
+      title: '打印头',
+      setTitle: '设置打印头温度',
+      head: '打印头 {{n}}',
+    },
+    fanKinds: {
+      hotend: '热端风扇',
+      headPart: '打印头 {{n}} 模型风扇',
+      headHotend: '打印头 {{n}} 热端风扇',
+      electronics: '主板风扇',
+    },
+    filamentSensor: {
+      title: '耗材传感器',
+      loaded: '有耗材',
+      empty: '耗材用尽',
+      off: '传感器已关闭',
+      turnOff: '关闭传感器',
+      turnOn: '开启传感器',
+      hint: '开启时，耗材用尽后打印机会暂停。',
+    },
+    machineActions: {
+      title: '维护',
+      run: '运行',
+      started: '已开始：{{name}}',
+      unavailable: '打印中或打印机未就绪时不可用',
+      loadFailed: '无法加载打印机的操作',
+      confirmMessage: '此操作会移动或重启打印机。请确认周围没有障碍物，也没有人把手伸进去。',
+      groups: {
+        calibration: '校准',
+        system: '系统',
+        macro: '宏',
+      },
+      actions: {
+        home: {
+          name: '所有轴回原点',
+          description: '将每个轴移动到其限位开关。',
+        },
+        z_tilt: {
+          name: '调平龙门',
+          description: '探测热床两侧并校平 Z 电机。',
+        },
+        quad_gantry_level: {
+          name: '调平龙门',
+          description: '探测四个角并调平龙门。',
+        },
+        bed_mesh: {
+          name: '测量热床网格',
+          description: '探测整个热床。之后保存结果以保留网格。',
+        },
+        save_config: {
+          name: '保存校准结果',
+          description: '将结果写入打印机配置并重启 Klipper。',
+        },
+        motors_off: {
+          name: '关闭电机',
+          description: '之后可以用手移动各轴。下次打印前请先回原点。',
+        },
+        firmware_restart: {
+          name: '重启固件',
+          description: '重启 Klipper 及其主板。解除停机状态，并停止正在运行的一切。',
+        },
+      },
+    },
     fans: {
       partCooling: '零件冷却风扇',
       auxiliary: '辅助风扇',
@@ -4189,6 +4264,12 @@ export default {
     stopRecording: '停止录制',
     chamberLight: '切换腔室灯',
     unavailable: '摄像头不可用',
+    cameras: {
+      choose: '选择摄像头',
+      printer: '打印机摄像头',
+      external: '外部摄像头',
+      numbered: '摄像头 {{n}}',
+    },
     diagnose: {
       button: '诊断',
       modalTitle: '摄像头诊断',

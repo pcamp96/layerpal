@@ -1062,6 +1062,81 @@ export default {
       closed: 'Gesloten',
     },
     // Fans
+    bedZones: {
+      title: 'Bedzones',
+      setTitle: 'Temperaturen van de bedzones instellen',
+      allZones: 'Alle zones',
+      front_left: 'Linksvoor',
+      front_right: 'Rechtsvoor',
+      back_left: 'Linksachter',
+      back_right: 'Rechtsachter',
+      zone: 'Zone {{n}}',
+      heatingCount: '{{heating}} van {{total}} zones warmen op',
+      hint: 'Een print verwarmt alleen de zones onder het onderdeel. Hier verwarm je een zone met de hand.',
+    },
+    heads: {
+      title: 'Printkoppen',
+      setTitle: 'Temperaturen van de printkoppen instellen',
+      head: 'Kop {{n}}',
+    },
+    fanKinds: {
+      hotend: 'Hotendventilator',
+      headPart: 'Onderdeelventilator kop {{n}}',
+      headHotend: 'Hotendventilator kop {{n}}',
+      electronics: 'Elektronicaventilator',
+    },
+    filamentSensor: {
+      title: 'Filamentsensor',
+      loaded: 'Filament aanwezig',
+      empty: 'Filament op',
+      off: 'Sensor uit',
+      turnOff: 'Sensor uitzetten',
+      turnOn: 'Sensor aanzetten',
+      hint: 'Zolang hij aan staat, pauzeert de printer als het filament op is.',
+    },
+    machineActions: {
+      title: 'Onderhoud',
+      run: 'Uitvoeren',
+      started: '{{name}} gestart',
+      unavailable: 'Niet tijdens een print of zolang de printer niet klaar is',
+      loadFailed: 'De acties van de printer konden niet worden geladen',
+      confirmMessage: 'Dit beweegt of herstart de printer. Zorg dat er niets in de weg zit en niemand erin grijpt.',
+      groups: {
+        calibration: 'Kalibratie',
+        system: 'Systeem',
+        macro: 'Macro\'s',
+      },
+      actions: {
+        home: {
+          name: 'Alle assen homen',
+          description: 'Brengt elke as naar zijn eindschakelaar.',
+        },
+        z_tilt: {
+          name: 'Portaal waterpas zetten',
+          description: 'Meet beide kanten van het bed en zet de Z-motoren gelijk.',
+        },
+        quad_gantry_level: {
+          name: 'Portaal waterpas zetten',
+          description: 'Meet de vier hoeken en zet het portaal waterpas.',
+        },
+        bed_mesh: {
+          name: 'Bedmesh meten',
+          description: 'Meet het hele bed. Sla daarna de resultaten op om de mesh te bewaren.',
+        },
+        save_config: {
+          name: 'Kalibratieresultaten opslaan',
+          description: 'Schrijft de resultaten naar de configuratie van de printer en herstart Klipper.',
+        },
+        motors_off: {
+          name: 'Motoren uitzetten',
+          description: 'De assen zijn dan met de hand te bewegen. Home vóór de volgende print.',
+        },
+        firmware_restart: {
+          name: 'Firmware herstarten',
+          description: 'Herstart Klipper en zijn borden. Heft een shutdown op en stopt alles wat bezig is.',
+        },
+      },
+    },
     fans: {
       partCooling: 'Onderdeelkoelventilator',
       auxiliary: 'Hulpventilator',
@@ -4232,6 +4307,12 @@ export default {
     stopRecording: 'Opname stoppen',
     chamberLight: 'Kamerverlichting omschakelen',
     unavailable: 'Camera niet beschikbaar',
+    cameras: {
+      choose: 'Camera kiezen',
+      printer: 'Printercamera',
+      external: 'Externe camera',
+      numbered: 'Camera {{n}}',
+    },
     diagnose: {
       button: 'Diagnose',
       modalTitle: 'Cameradiagnose',

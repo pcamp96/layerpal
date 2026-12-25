@@ -1057,6 +1057,81 @@ export default {
       closed: 'Kapalı',
     },
     // Fanlar
+    bedZones: {
+      title: 'Tabla bölgeleri',
+      setTitle: 'Tabla bölgelerinin sıcaklıklarını ayarla',
+      allZones: 'Tüm bölgeler',
+      front_left: 'Ön sol',
+      front_right: 'Ön sağ',
+      back_left: 'Arka sol',
+      back_right: 'Arka sağ',
+      zone: 'Bölge {{n}}',
+      heatingCount: '{{total}} bölgeden {{heating}} tanesi ısınıyor',
+      hint: 'Baskı yalnızca parçanın altındaki bölgeleri ısıtır. Burada bir bölgeyi elle ısıtabilirsiniz.',
+    },
+    heads: {
+      title: 'Baskı kafaları',
+      setTitle: 'Baskı kafalarının sıcaklıklarını ayarla',
+      head: 'Kafa {{n}}',
+    },
+    fanKinds: {
+      hotend: 'Hotend fanı',
+      headPart: 'Kafa {{n}} parça fanı',
+      headHotend: 'Kafa {{n}} hotend fanı',
+      electronics: 'Elektronik fanı',
+    },
+    filamentSensor: {
+      title: 'Filament sensörü',
+      loaded: 'Filament var',
+      empty: 'Filament bitti',
+      off: 'Sensör kapalı',
+      turnOff: 'Sensörü kapat',
+      turnOn: 'Sensörü aç',
+      hint: 'Açıkken filament bittiğinde yazıcı baskıyı duraklatır.',
+    },
+    machineActions: {
+      title: 'Bakım',
+      run: 'Çalıştır',
+      started: '{{name}} başlatıldı',
+      unavailable: 'Baskı sırasında veya yazıcı hazır değilken olmaz',
+      loadFailed: 'Yazıcının işlemleri yüklenemedi',
+      confirmMessage: 'Bu, yazıcıyı hareket ettirir veya yeniden başlatır. Önünde bir şey olmadığından ve kimsenin elinin içeride olmadığından emin olun.',
+      groups: {
+        calibration: 'Kalibrasyon',
+        system: 'Sistem',
+        macro: 'Makrolar',
+      },
+      actions: {
+        home: {
+          name: 'Tüm eksenleri sıfırla',
+          description: 'Her ekseni limit anahtarına götürür.',
+        },
+        z_tilt: {
+          name: 'Portalı hizala',
+          description: 'Tablanın iki yanını ölçer ve Z motorlarını eşitler.',
+        },
+        quad_gantry_level: {
+          name: 'Portalı hizala',
+          description: 'Dört köşeyi ölçer ve portalı hizalar.',
+        },
+        bed_mesh: {
+          name: 'Tabla ağını ölç',
+          description: 'Tablanın tamamını ölçer. Ağı korumak için sonra sonuçları kaydedin.',
+        },
+        save_config: {
+          name: 'Kalibrasyon sonuçlarını kaydet',
+          description: 'Sonuçları yazıcının yapılandırmasına yazar ve Klipper\'ı yeniden başlatır.',
+        },
+        motors_off: {
+          name: 'Motorları kapat',
+          description: 'Eksenler o zaman elle hareket ettirilebilir. Sonraki baskıdan önce sıfırlayın.',
+        },
+        firmware_restart: {
+          name: 'Donanım yazılımını yeniden başlat',
+          description: 'Klipper\'ı ve kartlarını yeniden başlatır. Acil kapanmayı kaldırır ve çalışan her şeyi durdurur.',
+        },
+      },
+    },
     fans: {
       partCooling: 'Parça Soğutma Fanı',
       auxiliary: 'Yardımcı Fan',
@@ -4205,6 +4280,12 @@ export default {
     stopRecording: 'Kaydı Durdur',
     chamberLight: 'Hazne ışığını aç/kapat',
     unavailable: 'Kamera kullanılamıyor',
+    cameras: {
+      choose: 'Kamera seç',
+      printer: 'Yazıcı kamerası',
+      external: 'Harici kamera',
+      numbered: 'Kamera {{n}}',
+    },
     diagnose: {
       button: 'Tanıla',
       modalTitle: 'Kamera tanılaması',

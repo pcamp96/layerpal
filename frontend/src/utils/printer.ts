@@ -1,9 +1,16 @@
-export function getPrinterImage(model: string | null | undefined): string {
-  if (!model) return '/img/printers/default.png';
+// A printer of another brand whose model has no picture: never a Bambu one.
+const GENERIC_PRINTER_IMAGE = '/img/printers/generic.svg';
+
+export function getPrinterImage(model: string | null | undefined, vendor?: string | null): string {
+  const fallback = vendor && vendor !== 'bambu' ? GENERIC_PRINTER_IMAGE : '/img/printers/default.png';
+  if (!model) return fallback;
   const m = model.toLowerCase().replace(/\s+/g, '');
   if (m.includes('flashforgecreator5pro') || m.includes('creator5pro')) {
     return '/img/printers/flashforge-creator5pro.svg';
   }
+  // OrcaSlicer 2.5.4's own render (resources/profiles/Elegoo/Elegoo OrangeStorm Giga_cover.png).
+  if (m.includes('orangestormgiga')) return '/img/printers/elegoo-orangestorm-giga.png';
+  if (vendor && vendor !== 'bambu') return GENERIC_PRINTER_IMAGE;
   if (m.includes('x1e')) return '/img/printers/x1e.png';
   if (m.includes('x1c') || m.includes('x1carbon')) return '/img/printers/x1c.png';
   if (m.includes('x1')) return '/img/printers/x1c.png';

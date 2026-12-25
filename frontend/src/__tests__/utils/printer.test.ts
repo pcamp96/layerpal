@@ -124,6 +124,31 @@ describe('getPrinterImage', () => {
       );
     });
   });
+
+  describe('printers of other brands', () => {
+    it('Elegoo OrangeStorm Giga → its own render', () => {
+      expect(getPrinterImage('Elegoo OrangeStorm Giga', 'klipper')).toBe('/img/printers/elegoo-orangestorm-giga.png');
+      expect(getPrinterImage('OrangeStorm Giga')).toBe('/img/printers/elegoo-orangestorm-giga.png');
+    });
+
+    it('a model without a picture gets the generic printer, not a Bambu one', () => {
+      expect(getPrinterImage('Some Voron', 'klipper')).toBe('/img/printers/generic.svg');
+      expect(getPrinterImage(null, 'klipper')).toBe('/img/printers/generic.svg');
+    });
+
+    it('a model of another brand that has a Bambu code in its name is still generic', () => {
+      expect(getPrinterImage('Custom A1 clone', 'klipper')).toBe('/img/printers/generic.svg');
+    });
+
+    it('Bambu printers keep their pictures and default', () => {
+      expect(getPrinterImage('X1C', 'bambu')).toBe('/img/printers/x1c.png');
+      expect(getPrinterImage('SomeFuturePrinter', 'bambu')).toBe('/img/printers/default.png');
+    });
+
+    it('FlashForge keeps its own picture', () => {
+      expect(getPrinterImage('FlashForge Creator 5 Pro', 'flashforge')).toBe('/img/printers/flashforge-creator5pro.svg');
+    });
+  });
 });
 
 // Mirrors backend/tests/unit/test_scheduler_model_mismatch.py — the frontend

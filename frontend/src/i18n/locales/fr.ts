@@ -1057,6 +1057,81 @@ export default {
       closed: 'Fermée',
     },
     // Fans
+    bedZones: {
+      title: 'Zones du plateau',
+      setTitle: 'Régler les températures des zones du plateau',
+      allZones: 'Toutes les zones',
+      front_left: 'Avant gauche',
+      front_right: 'Avant droite',
+      back_left: 'Arrière gauche',
+      back_right: 'Arrière droite',
+      zone: 'Zone {{n}}',
+      heatingCount: '{{heating}} zones sur {{total}} en chauffe',
+      hint: 'Une impression ne chauffe que les zones sous la pièce. Réglez une zone ici pour la chauffer à la main.',
+    },
+    heads: {
+      title: 'Têtes d\'impression',
+      setTitle: 'Régler les températures des têtes',
+      head: 'Tête {{n}}',
+    },
+    fanKinds: {
+      hotend: 'Ventilateur de la buse',
+      headPart: 'Ventilateur de pièce tête {{n}}',
+      headHotend: 'Ventilateur de buse tête {{n}}',
+      electronics: 'Ventilateur de l\'électronique',
+    },
+    filamentSensor: {
+      title: 'Capteur de filament',
+      loaded: 'Filament présent',
+      empty: 'Plus de filament',
+      off: 'Capteur éteint',
+      turnOff: 'Éteindre le capteur',
+      turnOn: 'Allumer le capteur',
+      hint: 'Tant qu\'il est allumé, l\'imprimante se met en pause quand le filament s\'épuise.',
+    },
+    machineActions: {
+      title: 'Entretien',
+      run: 'Lancer',
+      started: '{{name}} lancé',
+      unavailable: 'Pas pendant une impression, ni tant que l\'imprimante n\'est pas prête',
+      loadFailed: 'Impossible de charger les actions de l\'imprimante',
+      confirmMessage: 'Cela déplace ou redémarre l\'imprimante. Vérifiez que rien ne gêne et que personne n\'a la main dedans.',
+      groups: {
+        calibration: 'Calibrage',
+        system: 'Système',
+        macro: 'Macros',
+      },
+      actions: {
+        home: {
+          name: 'Mettre tous les axes à l\'origine',
+          description: 'Amène chaque axe à sa butée.',
+        },
+        z_tilt: {
+          name: 'Mettre le portique de niveau',
+          description: 'Palpe les deux côtés du plateau et égalise les moteurs Z.',
+        },
+        quad_gantry_level: {
+          name: 'Mettre le portique de niveau',
+          description: 'Palpe les quatre coins et met le portique de niveau.',
+        },
+        bed_mesh: {
+          name: 'Mesurer le maillage du plateau',
+          description: 'Palpe tout le plateau. Enregistrez ensuite les résultats pour garder le maillage.',
+        },
+        save_config: {
+          name: 'Enregistrer les résultats de calibrage',
+          description: 'Écrit les résultats dans la configuration de l\'imprimante et redémarre Klipper.',
+        },
+        motors_off: {
+          name: 'Couper les moteurs',
+          description: 'Les axes se déplacent alors à la main. Faites l\'origine avant la prochaine impression.',
+        },
+        firmware_restart: {
+          name: 'Redémarrer le firmware',
+          description: 'Redémarre Klipper et ses cartes. Lève un arrêt d\'urgence et stoppe tout ce qui est en cours.',
+        },
+      },
+    },
     fans: {
       partCooling: 'Ventilateur pièce',
       auxiliary: 'Ventilateur auxiliaire',
@@ -4190,6 +4265,12 @@ export default {
     stopRecording: 'Arrêter l\'enregistrement',
     chamberLight: 'Basculer lumière chambre',
     unavailable: 'Caméra indisponible',
+    cameras: {
+      choose: 'Choisir la caméra',
+      printer: 'Caméra de l\'imprimante',
+      external: 'Caméra externe',
+      numbered: 'Caméra {{n}}',
+    },
     diagnose: {
       button: 'Diagnostic',
       modalTitle: 'Diagnostic de la caméra',

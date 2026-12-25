@@ -706,6 +706,52 @@ describe('CameraPage', () => {
     });
   });
 
+  // A Klipper printer can list several cameras; the page shows one at a time.
+  describe('several cameras', () => {
+    const twoCameras = [
+      { id: 'nozzle', kind: 'driver', name: 'Nozzle', rotation: 0, flip_horizontal: false, flip_vertical: false },
+      { id: 'bed', kind: 'driver', name: 'Bed', rotation: 180, flip_horizontal: true, flip_vertical: false },
+    ];
+
+    it('picks another camera for the stream and the snapshot', async () => {
+      server.use(http.get('/api/v1/printers/:id/cameras', () => HttpResponse.json({ cameras: twoCameras })));
+      renderCameraPage(1);
+
+      const picker = await screen.findByTestId('camera-picker');
+      expect([...picker.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Nozzle', 'Bed']);
+      const first = await screen.findByAltText('Camera stream');
+      await waitFor(() => expect(first.getAttribute('src')).toContain('/camera/stream'));
+      // The main camera needs no parameter.
+      expect(first.getAttribute('src')).not.toContain('camera=');
+
+      fireEvent.change(picker, { target: { value: 'bed' } });
+      await waitFor(() => expect(screen.getByAltText('Camera stream').getAttribute('src')).toContain('camera=bed'));
+      const img = screen.getByAltText('Camera stream');
+      expect(img.style.transform).toContain('rotate(180deg)');
+      expect(img.style.transform).toContain('scaleX(-1)');
+
+      fireEvent.load(img);
+      await waitFor(() => expect(screen.getByText('Snapshot')).not.toBeDisabled());
+      fireEvent.click(screen.getByText('Snapshot'));
+      await waitFor(() => {
+        const src = screen.getByAltText('Camera stream').getAttribute('src') ?? '';
+        expect(src).toContain('/camera/snapshot');
+        expect(src).toContain('camera=bed');
+      });
+    });
+
+    it('shows no picker for a printer with one camera', async () => {
+      server.use(
+        http.get('/api/v1/printers/:id/cameras', () => HttpResponse.json({ cameras: twoCameras.slice(0, 1) })),
+      );
+      renderCameraPage(1);
+
+      const img = await screen.findByAltText('Camera stream');
+      await waitFor(() => expect(img.getAttribute('src')).toContain('/camera/stream'));
+      expect(screen.queryByTestId('camera-picker')).toBeNull();
+    });
+  });
+
   describe('invalid printer', () => {
     it('shows invalid printer message for ID 0', async () => {
       renderCameraPage(0);

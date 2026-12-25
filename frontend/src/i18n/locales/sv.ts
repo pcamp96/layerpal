@@ -1062,6 +1062,81 @@ export default {
       closed: 'Stängd',
     },
     // Fans
+    bedZones: {
+      title: 'Bäddzoner',
+      setTitle: 'Ställ in bäddzonernas temperaturer',
+      allZones: 'Alla zoner',
+      front_left: 'Vänster fram',
+      front_right: 'Höger fram',
+      back_left: 'Vänster bak',
+      back_right: 'Höger bak',
+      zone: 'Zon {{n}}',
+      heatingCount: '{{heating}} av {{total}} zoner värms',
+      hint: 'En utskrift värmer bara zonerna under detaljen. Här kan du värma en zon för hand.',
+    },
+    heads: {
+      title: 'Skrivhuvuden',
+      setTitle: 'Ställ in skrivhuvudenas temperaturer',
+      head: 'Huvud {{n}}',
+    },
+    fanKinds: {
+      hotend: 'Hotendfläkt',
+      headPart: 'Detaljfläkt huvud {{n}}',
+      headHotend: 'Hotendfläkt huvud {{n}}',
+      electronics: 'Elektronikfläkt',
+    },
+    filamentSensor: {
+      title: 'Filamentsensor',
+      loaded: 'Filament finns',
+      empty: 'Filament slut',
+      off: 'Sensorn av',
+      turnOff: 'Stäng av sensorn',
+      turnOn: 'Slå på sensorn',
+      hint: 'Medan den är på pausar skrivaren när filamentet tar slut.',
+    },
+    machineActions: {
+      title: 'Underhåll',
+      run: 'Kör',
+      started: '{{name}} startad',
+      unavailable: 'Inte under en utskrift eller när skrivaren inte är redo',
+      loadFailed: 'Det gick inte att läsa in skrivarens åtgärder',
+      confirmMessage: 'Det här flyttar eller startar om skrivaren. Se till att inget är i vägen och att ingen har händerna i den.',
+      groups: {
+        calibration: 'Kalibrering',
+        system: 'Systemåtgärder',
+        macro: 'Makron',
+      },
+      actions: {
+        home: {
+          name: 'Nollställ alla axlar',
+          description: 'Kör varje axel till dess ändläge.',
+        },
+        z_tilt: {
+          name: 'Rikta in portalen',
+          description: 'Mäter båda sidorna av bädden och jämnar ut Z-motorerna.',
+        },
+        quad_gantry_level: {
+          name: 'Rikta in portalen',
+          description: 'Mäter de fyra hörnen och riktar in portalen.',
+        },
+        bed_mesh: {
+          name: 'Mät ett bäddnät',
+          description: 'Mäter hela bädden. Spara resultaten efteråt för att behålla nätet.',
+        },
+        save_config: {
+          name: 'Spara kalibreringsresultat',
+          description: 'Skriver resultaten till skrivarens konfiguration och startar om Klipper.',
+        },
+        motors_off: {
+          name: 'Stäng av motorerna',
+          description: 'Axlarna kan då flyttas för hand. Nollställ före nästa utskrift.',
+        },
+        firmware_restart: {
+          name: 'Starta om den inbyggda programvaran',
+          description: 'Startar om Klipper och dess kort. Häver ett nödstopp och stoppar allt som körs.',
+        },
+      },
+    },
     fans: {
       partCooling: 'Delkylningsfläkt',
       auxiliary: 'Hjälpfläkt',
@@ -4264,6 +4339,12 @@ errors: {
     stopRecording: 'Stoppa inspelning',
     chamberLight: 'Växla kammarljus',
     unavailable: 'Kamera ej tillgänglig',
+    cameras: {
+      choose: 'Välj kamera',
+      printer: 'Skrivarens kamera',
+      external: 'Extern kamera',
+      numbered: 'Kamera {{n}}',
+    },
     diagnose: {
       button: 'Diagnostisera',
       modalTitle: 'Kameradiagnostik',

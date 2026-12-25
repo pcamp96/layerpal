@@ -1057,6 +1057,81 @@ export default {
       closed: '關',
     },
     // Fans
+    bedZones: {
+      title: '熱床分區',
+      setTitle: '設定熱床分區溫度',
+      allZones: '全部分區',
+      front_left: '前左',
+      front_right: '前右',
+      back_left: '後左',
+      back_right: '後右',
+      zone: '分區 {{n}}',
+      heatingCount: '{{total}} 個分區中有 {{heating}} 個正在加熱',
+      hint: '列印時只加熱零件下方的分區。可在此手動加熱某個分區。',
+    },
+    heads: {
+      title: '列印頭',
+      setTitle: '設定列印頭溫度',
+      head: '列印頭 {{n}}',
+    },
+    fanKinds: {
+      hotend: '熱端風扇',
+      headPart: '列印頭 {{n}} 模型風扇',
+      headHotend: '列印頭 {{n}} 熱端風扇',
+      electronics: '主機板風扇',
+    },
+    filamentSensor: {
+      title: '線材感測器',
+      loaded: '有線材',
+      empty: '線材用盡',
+      off: '感測器已關閉',
+      turnOff: '關閉感測器',
+      turnOn: '開啟感測器',
+      hint: '開啟時，線材用盡後印表機會暫停。',
+    },
+    machineActions: {
+      title: '維護',
+      run: '執行',
+      started: '已開始：{{name}}',
+      unavailable: '列印中或印表機尚未就緒時無法使用',
+      loadFailed: '無法載入印表機的操作',
+      confirmMessage: '此操作會移動或重新啟動印表機。請確認周圍沒有障礙物，也沒有人把手伸進去。',
+      groups: {
+        calibration: '校正',
+        system: '系統',
+        macro: '巨集',
+      },
+      actions: {
+        home: {
+          name: '所有軸回原點',
+          description: '將每個軸移到其限位開關。',
+        },
+        z_tilt: {
+          name: '調平龍門',
+          description: '探測熱床兩側並校平 Z 馬達。',
+        },
+        quad_gantry_level: {
+          name: '調平龍門',
+          description: '探測四個角並調平龍門。',
+        },
+        bed_mesh: {
+          name: '測量熱床網格',
+          description: '探測整個熱床。之後請儲存結果以保留網格。',
+        },
+        save_config: {
+          name: '儲存校正結果',
+          description: '將結果寫入印表機設定並重新啟動 Klipper。',
+        },
+        motors_off: {
+          name: '關閉馬達',
+          description: '之後可以用手移動各軸。下次列印前請先回原點。',
+        },
+        firmware_restart: {
+          name: '重新啟動韌體',
+          description: '重新啟動 Klipper 及其主機板。解除停機狀態，並停止正在執行的一切。',
+        },
+      },
+    },
     fans: {
       partCooling: '零件冷卻風扇',
       auxiliary: '輔助風扇',
@@ -4189,6 +4264,12 @@ export default {
     stopRecording: '停止錄製',
     chamberLight: '切換腔室燈',
     unavailable: '攝影機無法使用',
+    cameras: {
+      choose: '選擇攝影機',
+      printer: '印表機攝影機',
+      external: '外部攝影機',
+      numbered: '攝影機 {{n}}',
+    },
     diagnose: {
       button: '診斷',
       modalTitle: '攝影機診斷',

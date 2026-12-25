@@ -1057,6 +1057,81 @@ export default {
       closed: 'Fechada',
     },
     // Fans
+    bedZones: {
+      title: 'Zonas da mesa',
+      setTitle: 'Definir temperaturas das zonas da mesa',
+      allZones: 'Todas as zonas',
+      front_left: 'Frente esquerda',
+      front_right: 'Frente direita',
+      back_left: 'Fundo esquerda',
+      back_right: 'Fundo direita',
+      zone: 'Zona {{n}}',
+      heatingCount: '{{heating}} de {{total}} zonas aquecendo',
+      hint: 'Uma impressão aquece só as zonas sob a peça. Aqui você aquece uma zona manualmente.',
+    },
+    heads: {
+      title: 'Cabeçotes',
+      setTitle: 'Definir temperaturas dos cabeçotes',
+      head: 'Cabeçote {{n}}',
+    },
+    fanKinds: {
+      hotend: 'Ventoinha do hotend',
+      headPart: 'Ventoinha de peça do cabeçote {{n}}',
+      headHotend: 'Ventoinha do hotend do cabeçote {{n}}',
+      electronics: 'Ventoinha da eletrônica',
+    },
+    filamentSensor: {
+      title: 'Sensor de filamento',
+      loaded: 'Com filamento',
+      empty: 'Sem filamento',
+      off: 'Sensor desligado',
+      turnOff: 'Desligar o sensor',
+      turnOn: 'Ligar o sensor',
+      hint: 'Enquanto estiver ligado, a impressora pausa quando o filamento acaba.',
+    },
+    machineActions: {
+      title: 'Manutenção',
+      run: 'Executar',
+      started: '{{name}} iniciado',
+      unavailable: 'Não durante uma impressão nem enquanto a impressora não estiver pronta',
+      loadFailed: 'Não foi possível carregar as ações da impressora',
+      confirmMessage: 'Isto move ou reinicia a impressora. Verifique se nada está no caminho e se ninguém está com a mão dentro dela.',
+      groups: {
+        calibration: 'Calibração',
+        system: 'Sistema',
+        macro: 'Macros',
+      },
+      actions: {
+        home: {
+          name: 'Fazer home de todos os eixos',
+          description: 'Leva cada eixo até o seu fim de curso.',
+        },
+        z_tilt: {
+          name: 'Nivelar o pórtico',
+          description: 'Sonda os dois lados da mesa e iguala os motores Z.',
+        },
+        quad_gantry_level: {
+          name: 'Nivelar o pórtico',
+          description: 'Sonda os quatro cantos e nivela o pórtico.',
+        },
+        bed_mesh: {
+          name: 'Medir a malha da mesa',
+          description: 'Sonda a mesa inteira. Salve os resultados depois para manter a malha.',
+        },
+        save_config: {
+          name: 'Salvar resultados da calibração',
+          description: 'Grava os resultados na configuração da impressora e reinicia o Klipper.',
+        },
+        motors_off: {
+          name: 'Desligar os motores',
+          description: 'Os eixos podem então ser movidos à mão. Faça home antes da próxima impressão.',
+        },
+        firmware_restart: {
+          name: 'Reiniciar o firmware',
+          description: 'Reinicia o Klipper e suas placas. Desfaz um desligamento e para tudo o que estiver em execução.',
+        },
+      },
+    },
     fans: {
       partCooling: 'Ventilador de resfriamento da peça',
       auxiliary: 'Ventilador auxiliar',
@@ -4189,6 +4264,12 @@ export default {
     stopRecording: 'Parar gravação',
     chamberLight: 'Alternar luz da câmara',
     unavailable: 'Câmera indisponível',
+    cameras: {
+      choose: 'Escolher câmera',
+      printer: 'Câmera da impressora',
+      external: 'Câmera externa',
+      numbered: 'Câmera {{n}}',
+    },
     diagnose: {
       button: 'Diagnóstico',
       modalTitle: 'Diagnóstico da câmera',
