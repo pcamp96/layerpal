@@ -282,7 +282,8 @@ export interface CameraDiagnoseStage {
 
 export interface CameraDiagnoseResult {
   printer_id: number;
-  protocol: 'rtsp' | 'chamber_image' | 'flashforge_mjpeg';
+  // Printers with a driver report '<vendor>_mjpeg', e.g. 'flashforge_mjpeg'.
+  protocol: 'rtsp' | 'chamber_image' | `${string}_mjpeg`;
   port: number;
   // 'default' = historical X1/H2 tuning. Anything else = this model has
   // an override entry in backend/app/services/camera_profiles.py.
@@ -324,6 +325,14 @@ export interface PrinterVendor {
   display_name: string;
   // Models the add-printer form offers; empty means the model is typed in.
   models: string[];
+  // The form also takes a model that isn't in `models`.
+  other_models?: boolean;
+  // Missing means required, as for Bambu Lab printers.
+  serial_number_required?: boolean;
+  access_code_required?: boolean;
+  access_code_max_length?: number;
+  // The address may carry a port, e.g. 192.168.1.100:7125.
+  address_has_port?: boolean;
 }
 
 export interface PrinterDiagnosticResult {

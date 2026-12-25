@@ -5,7 +5,7 @@ import re
 import traceback
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
-from typing import cast
+from typing import TypeVar, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,7 +28,9 @@ from backend.app.services.printer_drivers import (
     PrinterCallbacks,
     PrinterCapabilities,
     PrinterDriver,
+    TemperatureControl,
     get_driver_spec,
+    note_printer_address,
     vendor_of,
 )
 from backend.app.utils.ams_humidity import ams_humidity_percent
@@ -47,6 +49,9 @@ from backend.app.utils.tray_ids import (
 )
 
 logger = logging.getLogger(__name__)
+
+# A driver control protocol (base.FanControl and the like), for get_driver_control.
+_Control = TypeVar("_Control")
 
 # Models that have a real chamber temperature sensor
 # Based on Home Assistant Bambu Lab integration
@@ -999,6 +1004,7 @@ class PrinterManager:
         client.connect()
         self._clients[printer_id] = client
         self._vendors[printer_id] = vendor
+        note_printer_address(printer_id, printer.ip_address, vendor)
         self._models[printer_id] = printer.model  # Cache model for feature detection
         self._printer_info[printer_id] = PrinterInfo(printer.name, printer.serial_number)
 
@@ -1010,7 +1016,8 @@ class PrinterManager:
         """Disconnect from a printer."""
         if printer_id in self._clients:
             self._remember_trays(printer_id)
-            self._clients[printer_id].disconnect(timeout=timeout)
+            client = self._clients[printer_id]
+            client.disconnect(timeout=timeout)
             del self._clients[printer_id]
         self._vendors.pop(printer_id, None)
         self._models.pop(printer_id, None)  # Clean up model cache
@@ -1091,14 +1098,36 @@ class PrinterManager:
 
     def get_capabilities(self, printer_id: int) -> PrinterCapabilities | None:
         """What a connected printer can do, or None when it is not connected."""
-        if printer_id not in self._clients:
+        client = self._clients.get(printer_id)
+        if client is None:
             return None
+        # A driver that knows more once connected (a Klipper printer's light) says so itself.
+        live = getattr(client, "capabilities", None)
+        if isinstance(live, PrinterCapabilities):
+            return live
         return get_driver_spec(self.get_vendor(printer_id)).capabilities(self._models.get(printer_id))
 
     def get_flashforge_client(self, printer_id: int) -> FlashForgeLocalClient | None:
         """The FlashForge client for a printer, for FlashForge-only calls like ``set_temperature``."""
         client = self._clients.get(printer_id)
         return client if isinstance(client, FlashForgeLocalClient) else None
+
+    def get_temperature_control(self, printer_id: int) -> TemperatureControl | None:
+        """The driver of a non-Bambu printer that sets heater targets itself (``set_temperature``)."""
+        client = self._clients.get(printer_id)
+        if self.get_vendor(printer_id) == DEFAULT_VENDOR:
+            return None
+        return client if isinstance(client, TemperatureControl) else None
+
+    def get_driver_control(self, printer_id: int, control: type[_Control]) -> _Control | None:
+        """The driver of a non-Bambu printer if it has a control of ``base``: ``FanControl``, say.
+
+        Bambu printers have their own methods for these, on ``get_client``.
+        """
+        client = self._clients.get(printer_id)
+        if client is None or self.get_vendor(printer_id) == DEFAULT_VENDOR:
+            return None
+        return client if isinstance(client, control) else None
 
     def get_client(self, printer_id: int) -> BambuMQTTClient | None:
         """The Bambu MQTT client of a printer, or None when it is not a connected Bambu printer.
@@ -1976,6 +2005,12 @@ def printer_state_to_dict(
         "heatbreak_fan_speed": state.heatbreak_fan_speed,
         "left_aux_fan_speed": state.left_aux_fan_speed,
         "exhaust_fan_present": state.exhaust_fan_present,
+        # Each heater, fan and filament sensor, from drivers that report them
+        # one by one (Klipper). Always present so a WebSocket merge drops ones
+        # that went away.
+        "heaters": list(getattr(state, "heaters", None) or []),
+        "fans": list(getattr(state, "fans", None) or []),
+        "filament_sensors": list(getattr(state, "filament_sensors", None) or []),
         # Chamber light state
         "chamber_light": state.chamber_light,
         # Active extruder for dual-nozzle printers (0=right, 1=left)
@@ -2070,6 +2105,13 @@ async def init_printer_connections(db: AsyncSession):
     and touched synchronously before its trailing ``await``, so no concurrent
     lazy-load is triggered on the shared session.
     """
+    # Every printer's brand by address, connected or not: the file and camera
+    # helpers find a printer's driver by its address (``driver_spec_at``).
+    for printer_id, ip_address, vendor in (
+        await db.execute(select(Printer.id, Printer.ip_address, Printer.vendor))
+    ).all():
+        note_printer_address(printer_id, ip_address, vendor or DEFAULT_VENDOR)
+
     result = await db.execute(select(Printer).where(Printer.is_active.is_(True)))
     printers = result.scalars().all()
 

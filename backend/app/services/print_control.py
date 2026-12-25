@@ -11,6 +11,7 @@ cancel sequence's own error is reported as a fault such as a layer shift.
 
 import logging
 
+from backend.app.services.printer_drivers import call_driver
 from backend.app.services.printer_manager import printer_manager
 
 logger = logging.getLogger(__name__)
@@ -30,20 +31,34 @@ def stop_print_by_user(printer_id: int, *, mark_when_unsent: bool = False) -> bo
     """Send the stop command; returns whether it was sent.
 
     The printer is marked as stopped by the user when the command was sent
-    and the printer is not known to be idle (nothing to stop), or always with
+    and the printer was not known to be idle (nothing to stop), or always with
     ``mark_when_unsent`` (the queue, which closes the job even
     when the printer is offline, so a "failed" it reports later still reads
     as the user's cancel). Errors sending the command propagate to the caller.
     """
+    # Before sending: a driver that waits for the cancel to finish (Klipper)
+    # returns with the printer already idle.
+    idle_before = _known_idle(printer_id)
     try:
         sent = printer_manager.stop_print(printer_id)
     except Exception:
         if mark_when_unsent:
             mark_stopped_by_user(printer_id)
         raise
-    if mark_when_unsent or (sent and not _known_idle(printer_id)):
+    if mark_when_unsent or (sent and not idle_before):
         mark_stopped_by_user(printer_id)
     return sent
+
+
+async def stop_print_by_user_async(printer_id: int, *, mark_when_unsent: bool = False) -> bool:
+    """``stop_print_by_user`` for async code.
+
+    A driver that waits on its printer (Klipper's cancel runs the CANCEL_PRINT
+    macro) is called in a worker thread, so the stop stalls no other printer.
+    """
+    return await call_driver(
+        printer_manager.get_driver(printer_id), stop_print_by_user, printer_id, mark_when_unsent=mark_when_unsent
+    )
 
 
 def _known_idle(printer_id: int) -> bool:

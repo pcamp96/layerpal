@@ -96,6 +96,23 @@ from backend.app.services.pause_eta import next_pause
 from backend.app.services.plate_changer import clear_count_unknown
 from backend.app.services.print_storage import ftp_probe_paths, print_file_reachable_over_ftp
 from backend.app.services.printer_diagnostic import run_connection_diagnostic
+from backend.app.services.printer_drivers import (
+    DEFAULT_VENDOR,
+    DriverSpec,
+    FanControl,
+    FilamentSensorControl,
+    GcodeControl,
+    HeaterControl,
+    MachineActions,
+    ObjectSkipping,
+    PrinterCapabilities as DriverCapabilities,
+    call_driver,
+    forget_printer_address,
+    get_driver_spec,
+    note_printer_address,
+    printer_files_at,
+    vendor_of,
+)
 from backend.app.services.printer_file_cache import printer_file_cache
 from backend.app.services.printer_manager import (
     ams_units_to_dicts,
@@ -163,7 +180,11 @@ router = APIRouter(prefix="/printers", tags=["printers"])
 HMS_ACTION_ACK_WAIT_SECONDS = 2.5
 
 
-def _printer_capabilities(model: str | None) -> PrinterCapabilities:
+def _printer_capabilities(printer: Printer) -> PrinterCapabilities:
+    model = printer.model
+    spec = _driver_spec_of(printer)
+    if spec is not None:
+        return _capabilities_for_driver(printer, spec)
     if is_flashforge_model(model):
         local_api_gap = "FlashForge's known LAN API does not expose this Bambu control."
         file_gap = "FlashForge's known LAN API exposes file listing/upload, but not direct file download, delete, preview, or directory browsing."
@@ -181,6 +202,7 @@ def _printer_capabilities(model: str | None) -> PrinterCapabilities:
             can_delete_files=False,
             can_preview_files=False,
             can_browse_files=False,
+            can_fan_control=False,
             unsupported_reasons={
                 "can_airduct_mode": local_api_gap,
                 "can_bed_jog": local_api_gap,
@@ -192,9 +214,179 @@ def _printer_capabilities(model: str | None) -> PrinterCapabilities:
                 "can_delete_files": file_gap,
                 "can_preview_files": file_gap,
                 "can_browse_files": file_gap,
+                "can_fan_control": local_api_gap,
             },
         )
     return PrinterCapabilities()
+
+
+def _driver_spec_of(printer) -> DriverSpec | None:
+    """The driver of a printer of a brand other than Bambu and FlashForge, else None.
+
+    Bambu printers and FlashForge printers keep the branches written for them
+    here. Every other brand is described by its driver: its capabilities say
+    what the card offers, and its file storage replaces FTPS.
+    """
+    if is_flashforge_model(getattr(printer, "model", None)):
+        return None
+    vendor = vendor_of(printer)
+    if vendor in (DEFAULT_VENDOR, "flashforge"):
+        return None
+    try:
+        return get_driver_spec(vendor)
+    except KeyError:
+        return None
+
+
+def _driver_capabilities(printer, spec: DriverSpec) -> DriverCapabilities:
+    """What a driver printer can do: as its connected client reports it, else by model."""
+    live = printer_manager.get_capabilities(printer.id)
+    return live if isinstance(live, DriverCapabilities) else spec.capabilities(printer.model)
+
+
+def _capabilities_for_driver(printer, spec: DriverSpec) -> PrinterCapabilities:
+    caps = _driver_capabilities(printer, spec)
+    values = {
+        "can_pause": caps.pause_resume,
+        "can_resume": caps.pause_resume,
+        "can_stop": caps.stop_print,
+        "can_clear_errors": caps.clear_errors,
+        "can_chamber_light": caps.chamber_light,
+        "can_print_speed": caps.print_speed,
+        "can_set_temperature": caps.set_temperatures,
+        "can_bed_jog": caps.motion,
+        "can_home_axes": caps.motion,
+        "can_skip_objects": caps.skip_objects,
+        "can_fan_control": caps.fan_control,
+        "can_machine_actions": caps.machine_actions,
+        # Bambu controls, sent over Bambu's MQTT protocol.
+        "can_airduct_mode": False,
+        "can_dry_filament": False,
+        "can_calibrate": False,
+        "can_upload_files": caps.file_upload,
+        "can_list_files": caps.file_list,
+        "can_download_files": caps.file_download,
+        "can_delete_files": caps.file_delete,
+        "can_preview_files": caps.file_preview,
+        "can_browse_files": caps.file_browse,
+        "can_stream_camera": caps.camera,
+    }
+    reason = f"{spec.display_name} printers can't do this from LayerPal."
+    return PrinterCapabilities(**values, unsupported_reasons={key: reason for key, on in values.items() if not on})
+
+
+def _reject_unsupported_driver(printer, what: str) -> None:
+    """501 for a Bambu-only control asked of a printer of another brand's driver."""
+    spec = _driver_spec_of(printer)
+    if spec is not None:
+        raise HTTPException(501, f"{spec.display_name} printers don't support {what}")
+
+
+# Below this the nozzle is too cold to move filament through. Klipper lets a
+# printer allow cold extrusion (the Giga's min_extrude_temp is 0), so LayerPal
+# checks before it extrudes on a driver printer.
+MIN_EXTRUDE_TEMP_C = 170
+
+
+def _driver_motion(printer, what: str) -> GcodeControl | None:
+    """The driver that homes and jogs a non-Bambu printer; None for a Bambu printer.
+
+    501 when its driver can't, 400 when it isn't connected, 409 while it prints:
+    the card greys these controls out then, and an API caller gets the same.
+    """
+    spec = _driver_spec_of(printer)
+    if spec is None:
+        return None
+    if not _driver_capabilities(printer, spec).motion:
+        raise HTTPException(501, f"{spec.display_name} printers don't support {what}")
+    client = printer_manager.get_driver_control(printer.id, GcodeControl)
+    if client is None:
+        raise HTTPException(400, "Printer not connected")
+    if client.state.state in ("RUNNING", "PAUSE"):
+        raise HTTPException(409, "The printer is printing")
+    return client
+
+
+def _extruding_head_temperature(state) -> float | None:
+    """The temperature of the head ``G1 E`` moves, or None when it isn't known.
+
+    That is the active head where the printer says which (Klipper's
+    ``toolhead.extruder``, matched in ``state.heaters``), else the nozzle.
+    """
+    active = (state.raw_data or {}).get("active_extruder")
+    if isinstance(active, str) and active:
+        heater = next(
+            (h for h in getattr(state, "heaters", None) or [] if isinstance(h, dict) and h.get("id") == active),
+            None,
+        )
+        temperature = heater.get("temperature") if heater else None
+    else:
+        temperature = (state.temperatures or {}).get("nozzle")
+    return float(temperature) if isinstance(temperature, int | float) else None
+
+
+def _require_homed(client: GcodeControl, axes: str) -> None:
+    """409 when the printer says which axes are homed and these aren't among them."""
+    homed = (client.state.raw_data or {}).get("homed_axes")
+    if isinstance(homed, str) and not all(axis in homed.lower() for axis in axes):
+        raise HTTPException(409, "Home the printer first")
+
+
+async def _send_motion(driver: GcodeControl | None, printer_id: int, lines: list[str]) -> bool:
+    """Send a move to a driver printer (blocking, so off the event loop) or a Bambu printer."""
+    if driver is not None:
+        return await asyncio.to_thread(driver.send_gcode, "\n".join(lines))
+    client = printer_manager.get_client(printer_id)
+    if not client:
+        raise HTTPException(400, "Printer not connected")
+    return client.send_gcode("\n".join(lines))
+
+
+def _driver_object_skipping(printer) -> ObjectSkipping:
+    spec = _driver_spec_of(printer)
+    if spec is None or not _driver_capabilities(printer, spec).skip_objects:
+        name = spec.display_name if spec else "These"
+        raise HTTPException(501, f"{name} printers don't support object skipping")
+    client = printer_manager.get_driver_control(printer.id, ObjectSkipping)
+    if client is None:
+        raise HTTPException(400, "Printer not connected")
+    return client
+
+
+def _printable_objects_response(state) -> dict:
+    """The running print's objects with their skip status, as the skip-objects card lists them."""
+    objects = []
+    for obj_id, obj_data in state.printable_objects.items():
+        # Handle both old format (string name) and new format (dict with name, x, y)
+        if isinstance(obj_data, dict):
+            obj_entry = {
+                "id": obj_id,
+                "name": obj_data.get("name", f"Object {obj_id}"),
+                "x": obj_data.get("x"),
+                "y": obj_data.get("y"),
+                "skipped": obj_id in state.skipped_objects,
+            }
+            # Klipper reports each object's outline (EXCLUDE_OBJECT_DEFINE).
+            if obj_data.get("polygon"):
+                obj_entry["polygon"] = obj_data["polygon"]
+        else:
+            # Legacy format: obj_data is just the name string
+            obj_entry = {
+                "id": obj_id,
+                "name": obj_data,
+                "x": None,
+                "y": None,
+                "skipped": obj_id in state.skipped_objects,
+            }
+        objects.append(obj_entry)
+
+    return {
+        "objects": objects,
+        "total": len(objects),
+        "skipped_count": len(state.skipped_objects),
+        "is_printing": state.state in ("RUNNING", "PAUSE"),
+        "bbox_all": getattr(state, "printable_objects_bbox_all", None),
+    }
 
 
 async def _caller_can_view_printer_secrets(user: User | None, db: AsyncSession) -> bool:
@@ -255,7 +447,16 @@ async def list_printer_vendors(
     from backend.app.services.printer_drivers import available_vendors
 
     return [
-        PrinterVendorResponse(vendor=s.vendor, display_name=s.display_name, models=list(s.models))
+        PrinterVendorResponse(
+            vendor=s.vendor,
+            display_name=s.display_name,
+            models=list(s.models),
+            other_models=s.other_models,
+            serial_number_required=s.serial_number_required,
+            access_code_required=s.access_code_required,
+            access_code_max_length=s.access_code_max_length,
+            address_has_port=s.address_has_port,
+        )
         for s in available_vendors()
     ]
 
@@ -275,9 +476,10 @@ async def create_printer(
     access code.
     """
     # Check if serial number already exists
-    result = await db.execute(select(Printer).where(Printer.serial_number == printer_data.serial_number))
-    if result.scalar_one_or_none():
-        raise HTTPException(400, "Printer with this serial number already exists")
+    if printer_data.serial_number:
+        result = await db.execute(select(Printer).where(Printer.serial_number == printer_data.serial_number))
+        if result.scalar_one_or_none():
+            raise HTTPException(400, "Printer with this serial number already exists")
 
     test_result = await printer_manager.test_connection(
         ip_address=printer_data.ip_address,
@@ -285,6 +487,22 @@ async def create_printer(
         access_code=printer_data.access_code,
         vendor=printer_data.vendor,
     )
+    if test_result.get("success") and not printer_data.serial_number:
+        # A brand without serial numbers in the form: store the printer under
+        # the id its driver read from it (a Klipper printer's MAC address).
+        derived = str(test_result.get("serial_number") or "").strip().upper()[:50]
+        if not derived:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "printer_serial_required",
+                    "message": "The printer did not report an id LayerPal can store it under. Enter one as its serial number.",
+                },
+            )
+        result = await db.execute(select(Printer).where(Printer.serial_number == derived))
+        if result.scalar_one_or_none():
+            raise HTTPException(400, "Printer with this serial number already exists")
+        printer_data.serial_number = derived
     if not test_result.get("success"):
         # The frontend renders the user-facing message via i18n on `code`;
         # `message` is an English fallback for non-UI clients (curl / scripts).
@@ -315,6 +533,7 @@ async def create_printer(
         await ws_manager.refresh_printer_scopes()
 
     wled_manager.configure_printer(printer.id, printer.wled_config)
+    note_printer_address(printer.id, printer.ip_address, vendor_of(printer))
 
     # Connect to the printer
     if printer.is_active:
@@ -533,6 +752,13 @@ async def update_printer(
             update_data["plate_detection_roi_h"] = None
 
     ip_changed = "ip_address" in update_data and update_data["ip_address"] != printer.ip_address
+    if ip_changed and ":" in (update_data["ip_address"] or ""):
+        try:
+            takes_port = get_driver_spec(vendor_of(printer)).address_has_port
+        except KeyError:
+            takes_port = False
+        if not takes_port:
+            raise HTTPException(422, "This printer's address can't include a port")
 
     # The display flag is NOT NULL; an explicit null means "unchanged" (#3575)
     if update_data.get("plate_changer_show_count", True) is None:
@@ -624,6 +850,7 @@ async def update_printer(
 
     # Reconnect if connection settings changed
     if any(k in update_data for k in ["ip_address", "access_code", "is_active"]):
+        note_printer_address(printer.id, printer.ip_address, vendor_of(printer))
         printer_manager.disconnect_printer(printer_id)
         if printer.is_active:
             await printer_manager.connect_printer(printer)
@@ -778,6 +1005,8 @@ async def delete_printer(
 
     await db.delete(printer)
     await db.commit()
+    # Only now: a delete that fails above leaves the printer, and its address, as they were.
+    forget_printer_address(printer_id)
     await after_providers_deleted(notify=notify)
     for upload_dir in upload_dirs:
         remove_upload_dir(upload_dir)
@@ -833,6 +1062,7 @@ async def _printer_status(db: AsyncSession, printer: Printer) -> PrinterStatus:
     """The live status of *printer*, as the status endpoints report it."""
     printer_id = printer.id
     state = printer_manager.get_status(printer_id)
+    driver_spec = _driver_spec_of(printer)
     if not state:
         # No MQTT client state — the printer was never connected this run, or it
         # was disconnected manually. The plate-clear gate is Bambuddy-side and
@@ -844,7 +1074,7 @@ async def _printer_status(db: AsyncSession, printer: Printer) -> PrinterStatus:
             name=printer.name,
             connected=False,
             awaiting_plate_clear=printer_manager.is_awaiting_plate_clear(printer_id),
-            capabilities=_printer_capabilities(printer.model),
+            capabilities=_printer_capabilities(printer),
             queue_preheat=_queue_preheat_status(printer_id),
             panda_breath=_panda_breath_state(printer),
         )
@@ -1067,16 +1297,24 @@ async def _printer_status(db: AsyncSession, printer: Printer) -> PrinterStatus:
         heatbreak_fan_speed=state.heatbreak_fan_speed,
         left_aux_fan_speed=state.left_aux_fan_speed,
         exhaust_fan_present=state.exhaust_fan_present,
+        heaters=list(state.heaters),
+        fans=list(state.fans),
+        filament_sensors=list(state.filament_sensors),
         firmware_version=state.firmware_version,
         developer_mode=state.developer_mode if state else None,
         ams_filament_backup=state.ams_filament_backup if state else None,
         awaiting_plate_clear=printer_manager.is_awaiting_plate_clear(printer_id),
         queue_preheat=_queue_preheat_status(printer_id),
-        supports_drying=supports_drying(printer.model, state.firmware_version),
-        capabilities=_printer_capabilities(printer.model),
-        supports_drying_while_printing=supports_drying_while_printing(printer.model, state.firmware_version),
+        supports_drying=driver_spec is None and supports_drying(printer.model, state.firmware_version),
+        capabilities=_printer_capabilities(printer),
+        supports_drying_while_printing=driver_spec is None
+        and supports_drying_while_printing(printer.model, state.firmware_version),
         drying_screen_only=drying_screen_only(printer.model),
-        supports_chamber_heater=is_flashforge_model(printer.model) or supports_chamber_heater(printer.model),
+        supports_chamber_heater=(
+            _driver_capabilities(printer, driver_spec).chamber_temperature
+            if driver_spec is not None
+            else is_flashforge_model(printer.model) or supports_chamber_heater(printer.model)
+        ),
         current_archive_id=current_archive_id,
         current_plate_id=current_plate_id,
         panda_breath=_panda_breath_state(printer),
@@ -1205,7 +1443,9 @@ async def refresh_printer_status(
     if not printer:
         raise HTTPException(404, "Printer not found")
 
-    success = printer_manager.request_status_update(printer_id)
+    success = await call_driver(
+        printer_manager.get_driver(printer_id), printer_manager.request_status_update, printer_id
+    )
     if not success:
         raise HTTPException(400, "Printer not connected")
 
@@ -1387,6 +1627,23 @@ async def get_printer_cover(
     subtask_name = state.subtask_name
     if not subtask_name:
         raise HTTPException(404, f"No subtask_name in printer state (state={state.state})")
+
+    if _driver_spec_of(printer) is not None:
+        # A thumbnail can't stand in for the slicer's object-ID mask: without
+        # one the skip-objects card lists the objects instead.
+        if view == "pick":
+            raise HTTPException(404, "No object mask for this printer")
+        # The thumbnail the slicer put in the file the printer is running, if any.
+        cache_key = (subtask_name, view or "default")
+        if printer_id in _cover_cache and cache_key in _cover_cache[printer_id]:
+            return Response(content=_cover_cache[printer_id][cache_key], media_type="image/png")
+        store = printer_files_at(printer.ip_address, printer.access_code, printer.model, printer.serial_number)
+        image = await asyncio.to_thread(store.thumbnail, state.gcode_file or subtask_name) if store else None
+        if not image:
+            raise HTTPException(404, f"No cover available for '{subtask_name}'")
+        image_data, media_type = image
+        _cover_cache.setdefault(printer_id, {})[cache_key] = image_data
+        return Response(content=image_data, media_type=media_type)
 
     if is_flashforge_model(printer.model):
         cache_key = (subtask_name, view or "default")
@@ -1852,14 +2109,26 @@ async def list_printer_files(
         serial_number=printer.serial_number,
     )
     files = listing.files
+    driver_spec = _driver_spec_of(printer)
 
     # Add full path to each file
     for f in files:
         f["path"] = f"{path.rstrip('/')}/{f['name']}" if path != "/" else f"/{f['name']}"
-        if is_flashforge_model(printer.model) and not f.get("is_directory"):
+        if (driver_spec is not None or is_flashforge_model(printer.model)) and not f.get("is_directory"):
             f["thumbnail_url"] = f"/api/v1/printers/{printer_id}/files/thumbnail?path={quote(f['path'])}"
 
-    if is_flashforge_model(printer.model):
+    if driver_spec is not None:
+        caps = _driver_capabilities(printer, driver_spec)
+        capabilities = {
+            "can_download": caps.file_download,
+            "can_delete": caps.file_delete,
+            "can_preview": caps.file_preview,
+            "can_browse_directories": caps.file_browse,
+            "unsupported_reason": None
+            if caps.file_download and caps.file_delete and caps.file_preview and caps.file_browse
+            else f"{driver_spec.display_name} printers can't do everything with stored files from LayerPal.",
+        }
+    elif is_flashforge_model(printer.model):
         capabilities = {
             "can_download": False,
             "can_delete": False,
@@ -1942,10 +2211,17 @@ async def download_printer_file(
     )
 
 
-def _reject_flashforge(printer, what: str) -> None:
-    """FlashForge's LAN API lists and uploads files but can't send them back."""
+def _reject_flashforge(printer, what: str, needs: str = "file_download") -> None:
+    """FlashForge's LAN API lists and uploads files but can't send them back.
+
+    A printer of another brand's driver is turned away when its capabilities
+    lack ``needs`` (``file_download``, ``file_delete`` or ``file_preview``).
+    """
     if is_flashforge_model(printer.model):
         raise HTTPException(501, f"FlashForge local API does not expose {what}")
+    spec = _driver_spec_of(printer)
+    if spec is not None and not getattr(_driver_capabilities(printer, spec), needs):
+        raise HTTPException(501, f"{spec.display_name} printers don't support {what}")
 
 
 async def _download_printer_file_bytes(printer, path: str) -> bytes:
@@ -2028,6 +2304,13 @@ async def get_printer_file_thumbnail(
     if not printer:
         raise HTTPException(404, "Printer not found")
 
+    if _driver_spec_of(printer) is not None:
+        store = printer_files_at(printer.ip_address, printer.access_code, printer.model, printer.serial_number)
+        image = await asyncio.to_thread(store.thumbnail, path) if store else None
+        if not image:
+            raise HTTPException(404, f"No thumbnail available for: {path}")
+        return Response(content=image[0], media_type=image[1])
+
     if not is_flashforge_model(printer.model):
         raise HTTPException(501, "This printer does not expose generic file thumbnails")
 
@@ -2067,6 +2350,7 @@ async def get_printer_file_plates(
 
     if is_flashforge_model(printer.model):
         raise HTTPException(501, "FlashForge local API does not expose 3MF plate metadata downloads")
+    _reject_flashforge(printer, "3MF plate metadata downloads", needs="file_preview")
 
     filename = path.split("/")[-1]
     if not filename.lower().endswith(".3mf"):
@@ -2311,7 +2595,7 @@ async def get_printer_file_plate_thumbnail(
 
     printer = await _load_printer_or_404(printer_id)
 
-    _reject_flashforge(printer, "3MF plate thumbnails")
+    _reject_flashforge(printer, "3MF plate thumbnails", needs="file_preview")
     data = await _download_printer_file_bytes(printer, path)
 
     try:
@@ -2468,7 +2752,7 @@ async def delete_printer_file(
 ):
     """Delete a file from the printer."""
     printer = await _load_printer_or_404(printer_id)
-    _reject_flashforge(printer, "file deletion")
+    _reject_flashforge(printer, "file deletion", needs="file_delete")
 
     from backend.app.services.bambu_ftp import DeleteResult
 
@@ -2616,6 +2900,7 @@ async def start_drying(
         raise HTTPException(404, "Printer not found")
     if is_flashforge_model(printer.model):
         raise HTTPException(501, "FlashForge local API does not expose filament drying control")
+    _reject_unsupported_driver(printer, "filament drying control")
 
     # Server-side guard: reject if this model/firmware doesn't support drying
     live_state = printer_manager.get_status(printer_id)
@@ -2666,6 +2951,7 @@ async def stop_drying(
         raise HTTPException(404, "Printer not found")
     if is_flashforge_model(printer.model):
         raise HTTPException(501, "FlashForge local API does not expose filament drying control")
+    _reject_unsupported_driver(printer, "filament drying control")
 
     # Screen-only models ignore stop just as they ignore start — a cycle running on a
     # P1S was started at the printer and has to be ended there too (#2533).
@@ -2767,6 +3053,7 @@ async def set_print_option(
         raise HTTPException(404, "Printer not found")
     if is_flashforge_model(printer.model):
         raise HTTPException(501, "FlashForge local API does not expose AI print option control")
+    _reject_unsupported_driver(printer, "AI print option control")
 
     client = printer_manager.get_client(printer_id)
     if not client or not client.state.connected:
@@ -2908,6 +3195,7 @@ async def start_calibration(
         raise HTTPException(404, "Printer not found")
     if is_flashforge_model(printer.model):
         raise HTTPException(501, "FlashForge local API does not expose calibration control")
+    _reject_unsupported_driver(printer, "calibration control")
 
     client = printer_manager.get_client(printer_id)
     if not client or not client.state.connected:
@@ -4088,9 +4376,9 @@ async def stop_print(
 
     # Sends the stop and marks the printer as stopped by the user, so the
     # resulting "failed"/"aborted" status ends the print as cancelled.
-    from backend.app.services.print_control import stop_print_by_user
+    from backend.app.services.print_control import stop_print_by_user_async
 
-    if not stop_print_by_user(printer_id):
+    if not await stop_print_by_user_async(printer_id):
         raise HTTPException(500, "Failed to stop print")
 
     return {"success": True, "message": "Print stop command sent"}
@@ -4217,7 +4505,7 @@ async def pause_print(
     if not client:
         raise HTTPException(400, "Printer not connected")
 
-    success = client.pause_print()
+    success = await call_driver(client, client.pause_print)
     if not success:
         raise HTTPException(500, "Failed to pause print")
 
@@ -4240,7 +4528,7 @@ async def resume_print(
     if not client:
         raise HTTPException(400, "Printer not connected")
 
-    success = client.resume_print()
+    success = await call_driver(client, client.resume_print)
     if not success:
         raise HTTPException(500, "Failed to resume print")
 
@@ -4264,7 +4552,7 @@ async def set_print_speed(
     if not client:
         raise HTTPException(400, "Printer not connected")
 
-    success = client.set_print_speed(mode)
+    success = await call_driver(client, client.set_print_speed, mode)
     if not success:
         raise HTTPException(500, "Failed to set print speed")
 
@@ -4290,7 +4578,12 @@ async def set_nozzle_temperature(
         ff_client = printer_manager.get_flashforge_client(printer_id)
         if not ff_client:
             raise HTTPException(400, "Printer not connected")
-        success = ff_client.set_temperature("nozzle", target)
+        success = await call_driver(ff_client, ff_client.set_temperature, "nozzle", target)
+    elif _driver_spec_of(printer) is not None:
+        driver = printer_manager.get_temperature_control(printer_id)
+        if not driver:
+            raise HTTPException(400, "Printer not connected")
+        success = await call_driver(driver, driver.set_temperature, "nozzle", target)
     else:
         client = printer_manager.get_client(printer_id)
         if not client:
@@ -4319,7 +4612,12 @@ async def set_bed_temperature(
         ff_client = printer_manager.get_flashforge_client(printer_id)
         if not ff_client:
             raise HTTPException(400, "Printer not connected")
-        success = ff_client.set_temperature("bed", target)
+        success = await call_driver(ff_client, ff_client.set_temperature, "bed", target)
+    elif _driver_spec_of(printer) is not None:
+        driver = printer_manager.get_temperature_control(printer_id)
+        if not driver:
+            raise HTTPException(400, "Printer not connected")
+        success = await call_driver(driver, driver.set_temperature, "bed", target)
     else:
         client = printer_manager.get_client(printer_id)
         if not client:
@@ -4362,7 +4660,7 @@ async def set_chamber_temperature(
         ff_client = printer_manager.get_flashforge_client(printer_id)
         if not ff_client:
             raise HTTPException(400, "Printer not connected")
-        success = ff_client.set_temperature("chamber", target)
+        success = await call_driver(ff_client, ff_client.set_temperature, "chamber", target)
     else:
         client = printer_manager.get_client(printer_id)
         if not client:
@@ -4408,12 +4706,32 @@ async def send_panda_breath_command(
     return {"success": True}
 
 
+async def _set_driver_fan(printer, fan: str, speed: int) -> dict:
+    """A fan of a printer that reports its fans one by one: an ``id`` from ``status.fans``, or ``part``."""
+    spec = _driver_spec_of(printer)
+    if spec is None or not _driver_capabilities(printer, spec).fan_control:
+        raise HTTPException(501, f"{spec.display_name if spec else 'These'} printers don't support fan control")
+    client = printer_manager.get_driver_control(printer.id, FanControl)
+    if client is None:
+        raise HTTPException(400, "Printer not connected")
+    settable = {f.get("id") for f in client.state.fans if f.get("settable")}
+    has_part_fan = any(f.get("kind") == "part" and f.get("settable") for f in client.state.fans)
+    if fan not in settable and not (fan == "part" and has_part_fan):
+        raise HTTPException(400, f"This printer has no fan {fan!r} that can be set")
+    if not await asyncio.to_thread(client.set_fan, fan, speed):
+        raise HTTPException(500, "Failed to set fan speed")
+    return {"success": True, "message": f"Fan set to {speed}%"}
+
+
 @router.post("/{printer_id}/fan-speed")
 async def set_fan_speed(
     printer_id: int,
     fan: str = Query(
         ...,
-        description="Fan to control: part, aux, aux2 (the second aux fan: left on the P2S, right on the X2D), or chamber",
+        description=(
+            "Fan to control: part, aux, aux2 (the second aux fan: left on the P2S, right on the X2D), "
+            "or chamber; on printers that list their fans (status.fans), the id of one of them"
+        ),
     ),
     speed: int = Query(..., ge=0, le=100, description="Fan speed percentage"),
     _=RequirePrinterPermissionIfAuthEnabled(Permission.PRINTERS_CONTROL),
@@ -4435,13 +4753,15 @@ async def set_fan_speed(
     """
     fan_ids = {"part": 1, "aux": 2, "chamber": 3, "aux2": 10}
     fan_id = fan_ids.get(fan)
-    if fan_id is None:
-        raise HTTPException(400, "fan must be 'part', 'aux', 'aux2', or 'chamber'")
 
     result = await db.execute(select(Printer).where(Printer.id == printer_id))
     printer = result.scalar_one_or_none()
     if not printer:
         raise HTTPException(404, "Printer not found")
+    if _driver_spec_of(printer) is not None:
+        return await _set_driver_fan(printer, fan, speed)
+    if fan_id is None:
+        raise HTTPException(400, "fan must be 'part', 'aux', 'aux2', or 'chamber'")
 
     client = printer_manager.get_client(printer_id)
     if not client:
@@ -4519,6 +4839,7 @@ async def set_airduct_mode(
         raise HTTPException(404, "Printer not found")
     if is_flashforge_model(printer.model):
         raise HTTPException(501, "FlashForge local API does not expose airduct mode control")
+    _reject_unsupported_driver(printer, "airduct mode control")
 
     client = printer_manager.get_client(printer_id)
     if not client:
@@ -4548,7 +4869,7 @@ async def set_chamber_light(
     if not client:
         raise HTTPException(400, "Printer not connected")
 
-    success = client.set_chamber_light(on)
+    success = await call_driver(client, client.set_chamber_light, on)
     if not success:
         raise HTTPException(500, "Failed to control chamber light")
     # The light is the user's now; the camera must not switch it off (#1655).
@@ -4559,23 +4880,53 @@ async def set_chamber_light(
     return {"success": True, "message": f"Chamber light {'on' if on else 'off'}"}
 
 
+async def _set_driver_heater(printer_id: int, heater_id: str, target: int, db: AsyncSession) -> dict:
+    """One heater of a printer that reports its heaters one by one (``status.heaters``)."""
+    printer = (await db.execute(select(Printer).where(Printer.id == printer_id))).scalar_one_or_none()
+    if not printer:
+        raise HTTPException(404, "Printer not found")
+    if _driver_spec_of(printer) is None:
+        raise HTTPException(400, "heater must be 'nozzle', 'bed', or 'chamber'")
+    client = printer_manager.get_driver_control(printer_id, HeaterControl)
+    if client is None:
+        raise HTTPException(400, "Printer not connected")
+    entry = next((h for h in client.state.heaters if h.get("id") == heater_id), None)
+    if entry is None or not entry.get("settable"):
+        raise HTTPException(400, f"This printer has no heater {heater_id!r} that can be set")
+    max_temp = entry.get("max_temp")
+    if target < 0:
+        raise HTTPException(400, "Target can't be below 0°C")
+    if isinstance(max_temp, int | float) and target > max_temp:
+        raise HTTPException(400, f"Target must be between 0°C and {max_temp:g}°C")
+    if not await asyncio.to_thread(client.set_heater, heater_id, target):
+        raise HTTPException(500, "Failed to set the heater's target")
+    entry["target"] = float(target)
+    return {"success": True, "message": f"Target set to {target}°C"}
+
+
 @router.post("/{printer_id}/temperature")
 async def set_temperature(
     printer_id: int,
-    heater: str = Query(..., description="Heater to control: nozzle, bed, or chamber"),
+    heater: str = Query(
+        ...,
+        description=(
+            "Heater to control: nozzle, bed, or chamber; on printers that list their heaters "
+            "(status.heaters: print heads, bed zones), the id of one of them"
+        ),
+    ),
     target: int = Query(..., description="Target temperature in °C. Use 0 to turn the heater off."),
-    _=RequirePermissionIfAuthEnabled(Permission.PRINTERS_CONTROL),
+    _=RequirePrinterPermissionIfAuthEnabled(Permission.PRINTERS_CONTROL),
     db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Set a heater target temperature on printers with a supported local API."""
-    heater = heater.lower()
     limits = {
         "nozzle": (0, 280),
         "bed": (0, 120),
         "chamber": (0, 70),
     }
-    if heater not in limits:
-        raise HTTPException(400, "heater must be 'nozzle', 'bed', or 'chamber'")
+    if heater.lower() not in limits:
+        return await _set_driver_heater(printer_id, heater, target, db)
+    heater = heater.lower()
     min_temp, max_temp = limits[heater]
     if target < min_temp or target > max_temp:
         raise HTTPException(400, f"{heater} target must be between {min_temp}°C and {max_temp}°C")
@@ -4584,14 +4935,26 @@ async def set_temperature(
     printer = result.scalar_one_or_none()
     if not printer:
         raise HTTPException(404, "Printer not found")
-    if not is_flashforge_model(printer.model):
+    driver_spec = _driver_spec_of(printer)
+    if not is_flashforge_model(printer.model) and driver_spec is None:
         raise HTTPException(501, "Temperature control is only implemented for FlashForge local API printers")
 
-    client = printer_manager.get_flashforge_client(printer_id)
+    if (
+        driver_spec is not None
+        and heater == "chamber"
+        and not _driver_capabilities(printer, driver_spec).chamber_temperature
+    ):
+        raise HTTPException(400, f"Model {printer.model or 'unknown'} does not have an active chamber heater")
+
+    client = (
+        printer_manager.get_flashforge_client(printer_id)
+        if driver_spec is None
+        else printer_manager.get_temperature_control(printer_id)
+    )
     if not client:
         raise HTTPException(400, "Printer not connected")
 
-    success = client.set_temperature(heater, target)
+    success = await call_driver(client, client.set_temperature, heater, target)
     if not success:
         raise HTTPException(500, f"Failed to set {heater} temperature")
     if hasattr(client, "state") and client.state:
@@ -4679,17 +5042,17 @@ async def bed_jog(
         raise HTTPException(404, "Printer not found")
     if is_flashforge_model(printer.model):
         raise HTTPException(501, "FlashForge local API does not expose Z jog control")
-
-    client = printer_manager.get_client(printer_id)
-    if not client:
-        raise HTTPException(400, "Printer not connected")
+    driver = _driver_motion(printer, "Z jog control")
+    if driver is not None:
+        # Klipper refuses to move an axis it hasn't homed; say so plainly.
+        _require_homed(driver, "z")
 
     # Bare relative move, never M211 (#2579). Not because a bare move is safe —
     # the firmware ignores soft endstops on MQTT G-code either way — but because
     # M211 S0 disabled them globally, taking the touchscreen's limits with it.
     lines = ["G91", f"G1 Z{distance:.2f} F600", "G90"]
 
-    if not client.send_gcode("\n".join(lines)):
+    if not await _send_motion(driver, printer_id, lines):
         raise HTTPException(500, "Failed to send bed-jog command")
 
     return {"success": True, "message": f"Bed jog {distance:+.1f} mm sent"}
@@ -4711,10 +5074,9 @@ async def xy_jog(
     printer = result.scalar_one_or_none()
     if not printer:
         raise HTTPException(404, "Printer not found")
-
-    client = printer_manager.get_client(printer_id)
-    if not client:
-        raise HTTPException(400, "Printer not connected")
+    driver = _driver_motion(printer, "XY jog control")
+    if driver is not None:
+        _require_homed(driver, ("x" if x else "") + ("y" if y else ""))
 
     axes = []
     if x:
@@ -4725,7 +5087,7 @@ async def xy_jog(
     # Bare relative move, never M211 (#2579) — see the bed-jog docstring. The
     # firmware does not enforce soft endstops on MQTT G-code, so this move is
     # unguarded; M211 S0 only widened that to the touchscreen as well.
-    if not client.send_gcode("\n".join(["G91", f"G1 {' '.join(axes)} F6000", "G90"])):
+    if not await _send_motion(driver, printer_id, ["G91", f"G1 {' '.join(axes)} F6000", "G90"]):
         raise HTTPException(500, "Failed to send XY jog command")
 
     return {"success": True, "message": f"XY jog X{x:+.1f} Y{y:+.1f} mm sent"}
@@ -4742,9 +5104,10 @@ async def extruder_jog(
 ):
     """Extrude or retract filament by a relative distance.
 
-    No client-side cold-extrude guard: Bambu firmware refuses extrusion
-    below its min-extrude temperature, so a cold call is rejected at the
-    printer, not silently damaging the extruder gear.
+    Bambu printers get no check here: their firmware refuses extrusion below
+    its min-extrude temperature. A driver printer is checked first, on the
+    head ``G1 E`` moves, since its firmware may allow a cold one (the Giga's
+    ``min_extrude_temp`` is 0).
     """
     if distance == 0 or abs(distance) > 100:
         raise HTTPException(400, "Extruder movement must be non-zero and ≤ 100 mm")
@@ -4753,12 +5116,13 @@ async def extruder_jog(
     printer = result.scalar_one_or_none()
     if not printer:
         raise HTTPException(404, "Printer not found")
+    driver = _driver_motion(printer, "extruder control")
+    if driver is not None:
+        temperature = _extruding_head_temperature(driver.state)
+        if temperature is None or temperature < MIN_EXTRUDE_TEMP_C:
+            raise HTTPException(409, f"Heat the active print head to {MIN_EXTRUDE_TEMP_C}°C or more first")
 
-    client = printer_manager.get_client(printer_id)
-    if not client:
-        raise HTTPException(400, "Printer not connected")
-
-    if not client.send_gcode("\n".join(["M83", f"G1 E{distance:.2f} F300", "M82"])):
+    if not await _send_motion(driver, printer_id, ["M83", f"G1 E{distance:.2f} F300", "M82"]):
         raise HTTPException(500, "Failed to send extruder jog command")
 
     return {"success": True, "message": f"Extruder jog {distance:+.1f} mm sent"}
@@ -4799,12 +5163,9 @@ async def home_axes(
         raise HTTPException(404, "Printer not found")
     if is_flashforge_model(printer.model):
         raise HTTPException(501, "FlashForge local API does not expose homing control")
+    driver = _driver_motion(printer, "homing control")
 
-    client = printer_manager.get_client(printer_id)
-    if not client:
-        raise HTTPException(400, "Printer not connected")
-
-    if not client.send_gcode("G28"):
+    if not await _send_motion(driver, printer_id, ["G28"]):
         raise HTTPException(500, "Failed to send home command")
 
     return {"success": True, "message": "Full auto-home sequence sent"}
@@ -4826,11 +5187,89 @@ async def clear_hms_errors(
     if not client:
         raise HTTPException(400, "Printer not connected")
 
-    success = client.clear_hms_errors()
+    success = await call_driver(client, client.clear_hms_errors)
     if not success:
         raise HTTPException(500, "Failed to clear HMS errors")
 
     return {"success": True, "message": "HMS errors cleared"}
+
+
+def _machine_actions_client(printer) -> MachineActions:
+    spec = _driver_spec_of(printer)
+    if spec is None or not _driver_capabilities(printer, spec).machine_actions:
+        raise HTTPException(501, "This printer has no actions to run from LayerPal")
+    client = printer_manager.get_driver_control(printer.id, MachineActions)
+    if client is None:
+        raise HTTPException(400, "Printer not connected")
+    return client
+
+
+@router.get("/{printer_id}/machine-actions")
+async def get_machine_actions(
+    printer_id: int,
+    _=RequirePrinterPermissionIfAuthEnabled(Permission.PRINTERS_READ),
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    """What can be run on the printer by hand: homing, calibrations, restarts, its macros.
+
+    Each action has ``id``, ``kind`` (calibration, system or macro), ``name``
+    and ``description`` (for macros), ``needs_idle`` and ``available`` (it
+    can run now: the printer is idle and ready).
+    """
+    printer = (await db.execute(select(Printer).where(Printer.id == printer_id))).scalar_one_or_none()
+    if not printer:
+        raise HTTPException(404, "Printer not found")
+    client = _machine_actions_client(printer)
+    actions = [{k: v for k, v in action.items() if k != "gcode"} for action in client.machine_actions()]
+    return {"actions": actions}
+
+
+@router.post("/{printer_id}/machine-actions/{action_id}")
+async def run_machine_action(
+    printer_id: int,
+    action_id: str,
+    _=RequirePrinterPermissionIfAuthEnabled(Permission.PRINTERS_CONTROL),
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    """Start one of the printer's actions (``GET /machine-actions``). Long ones carry on after the answer."""
+    printer = (await db.execute(select(Printer).where(Printer.id == printer_id))).scalar_one_or_none()
+    if not printer:
+        raise HTTPException(404, "Printer not found")
+    client = _machine_actions_client(printer)
+    action = next((a for a in client.machine_actions() if a.get("id") == action_id), None)
+    if action is None:
+        raise HTTPException(404, "No such action on this printer")
+    if not action.get("available"):
+        raise HTTPException(409, "The printer is printing or not ready")
+    if not await asyncio.to_thread(client.run_machine_action, action_id):
+        raise HTTPException(500, "The printer did not run it")
+    return {"success": True, "message": f"Started {action.get('name') or action_id}"}
+
+
+@router.post("/{printer_id}/filament-sensor")
+async def set_filament_sensor(
+    printer_id: int,
+    sensor: str = Query(..., description="The id of one of the printer's filament sensors (status.filament_sensors)"),
+    enabled: bool = Query(..., description="Whether the sensor pauses the print when filament runs out"),
+    _=RequirePrinterPermissionIfAuthEnabled(Permission.PRINTERS_CONTROL),
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    """Switch a filament runout sensor off or on."""
+    printer = (await db.execute(select(Printer).where(Printer.id == printer_id))).scalar_one_or_none()
+    if not printer:
+        raise HTTPException(404, "Printer not found")
+    client = printer_manager.get_driver_control(printer_id, FilamentSensorControl)
+    if client is None:
+        if _driver_spec_of(printer) is None:
+            raise HTTPException(501, "This printer's filament sensor can't be switched from LayerPal")
+        raise HTTPException(400, "Printer not connected")
+    entry = next((f for f in client.state.filament_sensors if f.get("id") == sensor), None)
+    if entry is None:
+        raise HTTPException(400, f"This printer has no filament sensor {sensor!r}")
+    if not await asyncio.to_thread(client.set_filament_sensor, sensor, enabled):
+        raise HTTPException(500, "Failed to switch the filament sensor")
+    entry["enabled"] = enabled
+    return {"success": True, "message": f"Filament sensor {'on' if enabled else 'off'}"}
 
 
 @router.get("/{printer_id}/print/objects")
@@ -4855,6 +5294,9 @@ async def get_printable_objects(
         raise HTTPException(404, "Printer not found")
     if is_flashforge_model(printer.model):
         raise HTTPException(501, "FlashForge local API does not expose object skipping")
+    if _driver_spec_of(printer) is not None:
+        # The driver keeps the objects current from the printer itself.
+        return _printable_objects_response(_driver_object_skipping(printer).state)
 
     client = printer_manager.get_client(printer_id)
     if not client:
@@ -4955,36 +5397,7 @@ async def get_printable_objects(
                 if temp_path.exists():
                     temp_path.unlink()
 
-    # Return objects with their skip status and position data
-    objects = []
-    for obj_id, obj_data in client.state.printable_objects.items():
-        # Handle both old format (string name) and new format (dict with name, x, y)
-        if isinstance(obj_data, dict):
-            obj_entry = {
-                "id": obj_id,
-                "name": obj_data.get("name", f"Object {obj_id}"),
-                "x": obj_data.get("x"),
-                "y": obj_data.get("y"),
-                "skipped": obj_id in client.state.skipped_objects,
-            }
-        else:
-            # Legacy format: obj_data is just the name string
-            obj_entry = {
-                "id": obj_id,
-                "name": obj_data,
-                "x": None,
-                "y": None,
-                "skipped": obj_id in client.state.skipped_objects,
-            }
-        objects.append(obj_entry)
-
-    return {
-        "objects": objects,
-        "total": len(objects),
-        "skipped_count": len(client.state.skipped_objects),
-        "is_printing": client.state.state in ("RUNNING", "PAUSE"),
-        "bbox_all": getattr(client.state, "printable_objects_bbox_all", None),
-    }
+    return _printable_objects_response(client.state)
 
 
 @router.post("/{printer_id}/print/skip-objects")
@@ -5005,8 +5418,9 @@ async def skip_objects(
         raise HTTPException(404, "Printer not found")
     if is_flashforge_model(printer.model):
         raise HTTPException(501, "FlashForge local API does not expose object skipping")
+    driver = _driver_object_skipping(printer) if _driver_spec_of(printer) is not None else None
 
-    client = printer_manager.get_client(printer_id)
+    client = driver or printer_manager.get_client(printer_id)
     if not client:
         raise HTTPException(400, "Printer not connected")
 
@@ -5018,7 +5432,10 @@ async def skip_objects(
     if invalid_ids:
         raise HTTPException(400, f"Invalid object IDs: {invalid_ids}")
 
-    success = client.skip_objects(object_ids)
+    if driver is not None:
+        success = await asyncio.to_thread(driver.skip_objects, object_ids)
+    else:
+        success = client.skip_objects(object_ids)
     if not success:
         raise HTTPException(500, "Failed to skip objects")
 

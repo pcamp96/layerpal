@@ -15,6 +15,7 @@ from backend.app.services.camera_diagnose import (
     _LIVE_FRAME_FRESHNESS_SECONDS,
     diagnose_camera,
 )
+from backend.app.services.printer_drivers import CameraSource
 
 
 class TestLiveStreamShortcut:
@@ -308,7 +309,7 @@ class TestFlashForgeCameraDiagnose:
         with (
             patch("backend.app.services.camera_diagnose.asyncio.open_connection", new=_tcp_ok) as _open,
             patch(
-                "backend.app.services.camera_diagnose.read_flashforge_mjpeg_frame",
+                "backend.app.services.camera_diagnose.read_camera_source_frame",
                 new_callable=AsyncMock,
                 return_value=b"\xff\xd8\xff\xe0frame",
             ) as flashforge_frame,
@@ -331,7 +332,9 @@ class TestFlashForgeCameraDiagnose:
         assert result.profile == "default"
         assert [stage.name for stage in result.stages] == ["tcp_reachable", "first_frame"]
         assert all(stage.status == "ok" for stage in result.stages)
-        flashforge_frame.assert_awaited_once_with(ip_address="192.0.2.211", timeout=15)
+        flashforge_frame.assert_awaited_once_with(
+            CameraSource(stream_url="http://192.0.2.211:8080/?action=stream"), timeout=15
+        )
         bambu_capture.assert_not_awaited()
 
     @pytest.mark.asyncio
@@ -343,7 +346,7 @@ class TestFlashForgeCameraDiagnose:
         with (
             patch("backend.app.services.camera_diagnose.asyncio.open_connection", new=_tcp_ok),
             patch(
-                "backend.app.services.camera_diagnose.read_flashforge_mjpeg_frame",
+                "backend.app.services.camera_diagnose.read_camera_source_frame",
                 new_callable=AsyncMock,
                 return_value=None,
             ),

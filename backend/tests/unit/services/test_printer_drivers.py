@@ -2,29 +2,37 @@
 
 from dataclasses import dataclass, field
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from pydantic import ValidationError
 
 from backend.app.schemas.printer import PrinterCreate
 from backend.app.services.bambu_mqtt import BambuMQTTClient, PrinterState
-from backend.app.services.flashforge_local import FlashForgeLocalClient
+from backend.app.services.flashforge_local import FlashForgeFiles, FlashForgeLocalClient
 from backend.app.services.printer_drivers import (
     DEFAULT_VENDOR,
+    CameraSource,
     ConnectionSettings,
     DriverSpec,
     PrinterCallbacks,
     PrinterCapabilities,
     PrinterDriver,
+    PrinterFiles,
     available_vendors,
+    camera_source_at,
+    driver_spec_at,
+    forget_printer_address,
     get_driver_spec,
     is_known_vendor,
+    note_printer_address,
+    printer_files_at,
     register_driver,
     registry,
     vendor_of,
 )
 from backend.app.services.printer_manager import PrinterManager
+from backend.tests.driver_standin import STANDIN, STANDIN_MODEL, StandinDriver, registered_standin
 
 FAKE_VENDOR = "testbrand"
 
@@ -330,3 +338,220 @@ class TestFlashForgeDriver:
         assert manager.get_flashforge_client(5) is client
         assert manager.get_driver(5) is client
         assert manager.get_client(5) is None
+
+
+class TestAnotherBrandOnTheContract:
+    """What a brand beyond Bambu and FlashForge declares, shown with the stand-in driver."""
+
+    def test_what_the_add_printer_form_needs(self):
+        with registered_standin():
+            spec = get_driver_spec(STANDIN)
+            assert spec.models == (STANDIN_MODEL,)
+            assert spec.other_models is True
+            assert spec.serial_number_required is False
+            assert spec.access_code_required is False
+            assert spec.access_code_max_length == 64
+            assert spec.address_has_port is True
+            assert [s.vendor for s in available_vendors()][:2] == ["bambu", "flashforge"]
+
+    def test_bambu_and_flashforge_ask_for_what_they_did(self):
+        for vendor in ("bambu", "flashforge"):
+            spec = get_driver_spec(vendor)
+            assert spec.serial_number_required is True
+            assert spec.access_code_required is True
+            assert spec.address_has_port is False
+            assert spec.slicer is None
+
+    def test_a_connected_driver_reports_its_own_capabilities(self):
+        with registered_standin():
+            manager = PrinterManager()
+            driver = StandinDriver(ConnectionSettings("192.0.2.72", "", ""))
+            driver.capabilities = PrinterCapabilities(chamber_light=True, fan_control=True)
+            manager._clients[6] = driver
+            manager._vendors[6] = STANDIN
+            manager._models[6] = STANDIN_MODEL
+            caps = manager.get_capabilities(6)
+            assert caps.chamber_light is True
+            assert caps.fan_control is True
+            assert caps.camera is False
+
+    def test_files_and_cameras(self):
+        main = CameraSource(stream_url="http://192.0.2.72/webcam/?action=stream", id="nozzle")
+        second = CameraSource(snapshot_url="http://192.0.2.72/webcam2/?action=snapshot", id="bed")
+        settings = ConnectionSettings("192.0.2.72", "", "key", STANDIN_MODEL)
+        with registered_standin(cameras=[main, second]) as spec:
+            assert isinstance(spec.files(settings), PrinterFiles)
+            assert spec.camera(settings) is main
+            assert spec.cameras(settings) == [main, second]
+
+
+class TestFlashForgeOnTheContract:
+    def test_files_go_through_the_flashforge_api(self):
+        store = get_driver_spec("flashforge").files(ConnectionSettings("192.168.1.60", "SN1", "code"))
+        assert isinstance(store, PrinterFiles)
+        assert isinstance(store, FlashForgeFiles)
+
+    def test_camera_is_the_mjpeg_port(self):
+        source = get_driver_spec("flashforge").camera(ConnectionSettings("192.168.1.60", "SN1", "code"))
+        assert source == CameraSource(stream_url="http://192.168.1.60:8080/?action=stream")
+
+    def test_bambu_has_neither(self):
+        spec = get_driver_spec("bambu")
+        assert spec.files is None
+        assert spec.camera is None
+        assert spec.cameras is None
+
+    def test_existing_capabilities_are_unchanged(self):
+        """The new flags carry what each brand could already do."""
+        bambu = get_driver_spec("bambu").capabilities("X1C")
+        assert bambu.print_speed and bambu.clear_errors and bambu.file_list and bambu.file_preview
+        flashforge = get_driver_spec("flashforge").capabilities("Creator 5 Pro")
+        assert flashforge.print_speed and flashforge.clear_errors and flashforge.file_list
+        assert not flashforge.file_download and not flashforge.file_delete and not flashforge.file_preview
+
+
+class TestDriverAtAnAddress:
+    @pytest.fixture(autouse=True)
+    def _clean(self):
+        with registered_standin():
+            yield
+        for printer_id in (11, 12, 13):
+            forget_printer_address(printer_id)
+
+    def test_a_connected_printer_decides(self):
+        note_printer_address(11, "192.0.2.72", STANDIN)
+        assert driver_spec_at("192.0.2.72", "Another 2").vendor == STANDIN
+        forget_printer_address(11)
+        assert driver_spec_at("192.0.2.72", "Another 2").vendor == "bambu"
+
+    def test_a_changed_address_replaces_the_old_one(self):
+        note_printer_address(11, "192.0.2.72", STANDIN)
+        note_printer_address(11, "192.0.2.73", STANDIN)
+        assert driver_spec_at("192.0.2.73", "Another 2").vendor == STANDIN
+        assert driver_spec_at("192.0.2.72", "Another 2").vendor == "bambu"
+
+    def test_deleting_one_of_two_printers_at_an_address_keeps_the_other(self):
+        note_printer_address(11, "192.0.2.72", STANDIN)
+        note_printer_address(12, "192.0.2.72", STANDIN)
+        forget_printer_address(11)
+        assert driver_spec_at("192.0.2.72", "Another 2").vendor == STANDIN
+
+    def test_two_brands_at_one_address_go_by_the_model(self):
+        note_printer_address(11, "192.0.2.72", STANDIN)
+        note_printer_address(12, "192.0.2.72", "flashforge")
+        assert driver_spec_at("192.0.2.72", "FlashForge Creator 5 Pro").vendor == "flashforge"
+        assert driver_spec_at("192.0.2.72", STANDIN_MODEL).vendor == STANDIN
+
+    def test_a_model_a_brand_claims(self):
+        assert driver_spec_at("192.0.2.73", STANDIN_MODEL).vendor == STANDIN
+        assert driver_spec_at("192.168.1.60", "FlashForge Creator 5 Pro").vendor == "flashforge"
+        assert driver_spec_at("192.0.2.73", "X1C").vendor == "bambu"
+
+    def test_a_flashforge_row_stored_as_bambu(self):
+        note_printer_address(13, "192.168.1.60", "bambu")
+        assert driver_spec_at("192.168.1.60", "Creator5Pro").vendor == "flashforge"
+
+    def test_files_and_camera_at_an_address(self):
+        note_printer_address(11, "192.0.2.72", STANDIN)
+        assert isinstance(printer_files_at("192.0.2.72", ""), PrinterFiles)
+        assert printer_files_at("192.0.2.73", "code", "X1C") is None
+        assert camera_source_at("192.0.2.73", "code", "X1C") is None
+
+    async def test_the_manager_notes_an_address_and_keeps_it_offline(self, monkeypatch):
+        """A printer in Maintenance Mode is disconnected, but its files still go to its driver."""
+        manager = PrinterManager()
+        printer = _printer(vendor=STANDIN, printer_id=11)
+        printer.ip_address = "192.0.2.72"
+        printer.model = "Another 2"
+        monkeypatch.setattr("backend.app.services.printer_manager.asyncio.sleep", AsyncMock())
+        await manager.connect_printer(printer)
+        assert driver_spec_at("192.0.2.72").vendor == STANDIN
+        manager.disconnect_printer(11)
+        assert driver_spec_at("192.0.2.72").vendor == STANDIN
+
+    async def test_startup_notes_every_printer(self, monkeypatch):
+        from backend.app.services import printer_manager as pm_module
+
+        rows = MagicMock()
+        rows.all.return_value = [(11, "192.0.2.72", STANDIN), (12, "192.0.2.73", None)]
+        active = MagicMock()
+        active.scalars.return_value.all.return_value = []
+        db = MagicMock()
+        db.execute = AsyncMock(side_effect=[rows, active])
+        await pm_module.init_printer_connections(db)
+        assert driver_spec_at("192.0.2.72").vendor == STANDIN
+        assert driver_spec_at("192.0.2.73").vendor == "bambu"
+
+
+class TestPrinterCreateDriverRequirements:
+    @pytest.fixture(autouse=True)
+    def _standin(self):
+        with registered_standin():
+            yield
+
+    def test_a_brand_may_need_only_the_address(self):
+        printer = PrinterCreate(name="Bench", ip_address="192.0.2.72", vendor=STANDIN)
+        assert printer.serial_number == ""
+        assert printer.access_code == ""
+
+    def test_its_address_may_have_a_port(self):
+        assert PrinterCreate(name="Bench", ip_address="192.0.2.72:7125", vendor=STANDIN).ip_address == "192.0.2.72:7125"
+
+    def test_its_longer_access_code(self):
+        key = "0123456789abcdef0123456789abcdef"
+        assert PrinterCreate(name="Bench", ip_address="192.0.2.72", vendor=STANDIN, access_code=key).access_code == key
+        with pytest.raises(ValidationError, match="at most 64"):
+            PrinterCreate(name="Bench", ip_address="192.0.2.72", vendor=STANDIN, access_code="k" * 65)
+
+    def test_its_model_without_a_brand_is_that_brand(self):
+        printer = PrinterCreate(name="Bench", ip_address="192.0.2.72", model=STANDIN_MODEL)
+        assert printer.vendor == STANDIN
+
+    def test_a_bambu_printer_still_needs_a_serial_and_code(self):
+        with pytest.raises(ValidationError, match="serial_number is required"):
+            PrinterCreate(name="P", ip_address="192.168.1.2", access_code="12345678")
+        with pytest.raises(ValidationError, match="access_code is required"):
+            PrinterCreate(name="P", ip_address="192.168.1.2", serial_number="01P00A000000000")
+
+    def test_a_bambu_code_is_still_at_most_20(self):
+        with pytest.raises(ValidationError, match="at most 20"):
+            PrinterCreate(name="P", ip_address="192.168.1.2", serial_number="01P00A000000000", access_code="c" * 21)
+
+    def test_a_bambu_address_takes_no_port(self):
+        with pytest.raises(ValidationError, match="port"):
+            PrinterCreate(name="P", ip_address="192.168.1.2:8883", serial_number="01P00A000000000", access_code="x")
+
+
+class TestCallDriver:
+    """Async code calls a driver that waits on its printer in a worker thread."""
+
+    async def test_a_blocking_driver_runs_in_a_worker_thread(self):
+        import threading
+
+        from backend.app.services.printer_drivers import call_driver
+
+        class Slow:
+            blocking_io = True
+
+            def pause_print(self) -> threading.Thread:
+                return threading.current_thread()
+
+        driver = Slow()
+        assert await call_driver(driver, driver.pause_print) is not threading.current_thread()
+
+    async def test_any_other_driver_is_called_directly(self):
+        import threading
+
+        from backend.app.services.printer_drivers import call_driver
+
+        driver = MagicMock()
+        driver.pause_print.side_effect = lambda: threading.current_thread()
+        assert await call_driver(driver, driver.pause_print) is threading.current_thread()
+        assert await call_driver(None, lambda value: value, 5) == 5
+
+    def test_the_http_drivers_say_they_block(self):
+        from backend.app.services.flashforge_local import FlashForgeLocalClient
+        from backend.app.services.printer_drivers import blocks
+
+        assert FlashForgeLocalClient.blocking_io is True
+        assert blocks(MagicMock()) is False

@@ -101,4 +101,79 @@ describe('AddPrinterModal brand picker', () => {
 
     expect(screen.getByPlaceholderText('Model name')).toBeInTheDocument();
   });
+
+  it('adds a printer whose driver finds its own serial and needs no access code', async () => {
+    const user = userEvent.setup();
+    let created: Record<string, unknown> | null = null;
+    server.use(
+      http.get('/api/v1/printers/vendors', () =>
+        HttpResponse.json([
+          { vendor: 'bambu', display_name: 'Bambu Lab', models: [] },
+          {
+            vendor: 'klipper',
+            display_name: 'Klipper (Moonraker)',
+            models: ['Elegoo OrangeStorm Giga'],
+            other_models: true,
+            serial_number_required: false,
+            access_code_required: false,
+            access_code_max_length: 64,
+            address_has_port: true,
+          },
+        ]),
+      ),
+      http.post('/api/v1/printers/diagnostic', () =>
+        HttpResponse.json({ printer_id: null, ip_address: '192.168.1.70', overall: 'ok', checks: [] }),
+      ),
+      http.post('/api/v1/printers/', async ({ request }) => {
+        created = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 10, name: 'Giga' });
+      }),
+    );
+
+    render(<PrintersPage />);
+    await user.click(await screen.findByText(/add printer/i));
+    await user.selectOptions(await screen.findByLabelText('Brand'), 'klipper');
+
+    expect(screen.getByText('Serial Number (optional)')).toBeInTheDocument();
+    expect(screen.getByText('Access Code (optional)')).toBeInTheDocument();
+    const address = screen.getByPlaceholderText('192.168.1.100 or 192.168.1.100:7125');
+    // The model list suggests the driver's models and takes any other name.
+    const model = screen.getByPlaceholderText('Pick a model or type one');
+    expect(model.getAttribute('list')).toBe('printer-models-klipper');
+    expect(document.querySelector('#printer-models-klipper option')?.getAttribute('value')).toBe(
+      'Elegoo OrangeStorm Giga',
+    );
+
+    await user.type(screen.getByPlaceholderText('My Printer'), 'Giga');
+    await user.type(address, '192.168.1.70:7125');
+    expect((address as HTMLInputElement).validity.patternMismatch).toBe(false);
+    await user.type(model, 'Elegoo OrangeStorm Giga');
+
+    const submit = screen
+      .getAllByRole('button', { name: /add printer/i })
+      .find((b) => b.getAttribute('type') === 'submit')!;
+    await user.click(submit);
+
+    await waitFor(() => expect(created).not.toBeNull());
+    expect(created).toMatchObject({
+      vendor: 'klipper',
+      ip_address: '192.168.1.70:7125',
+      serial_number: '',
+      access_code: '',
+      model: 'Elegoo OrangeStorm Giga',
+    });
+  });
+
+  it('keeps Bambu Lab addresses free of a port', async () => {
+    const user = userEvent.setup();
+    server.use(http.get('/api/v1/printers/vendors', () => HttpResponse.json([VENDORS[0]])));
+
+    render(<PrintersPage />);
+    await user.click(await screen.findByText(/add printer/i));
+    const address = await screen.findByPlaceholderText('192.168.1.100 or printer.local');
+    await user.type(address, '192.168.1.70:7125');
+
+    expect((address as HTMLInputElement).validity.patternMismatch).toBe(true);
+    expect(screen.getByText('Serial Number')).toBeInTheDocument();
+  });
 });

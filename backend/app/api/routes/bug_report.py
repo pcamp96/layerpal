@@ -17,6 +17,7 @@ from backend.app.core.database import async_session
 from backend.app.core.permissions import Permission
 from backend.app.models.user import User
 from backend.app.services.bug_report import submit_report
+from backend.app.services.printer_drivers import call_driver
 from backend.app.services.printer_manager import printer_manager
 
 router = APIRouter(prefix="/bug-report", tags=["bug-report"])
@@ -63,7 +64,7 @@ async def start_logging(
 
     for printer_id in list(printer_manager._clients.keys()):
         try:
-            printer_manager.request_status_update(printer_id)
+            await call_driver(printer_manager.get_driver(printer_id), printer_manager.request_status_update, printer_id)
         except Exception:
             logger.debug("Failed to push_all for printer %s", printer_id)
 

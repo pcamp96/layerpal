@@ -52,16 +52,17 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
+from urllib.parse import urlparse
 
 from backend.app.services.camera import (
     capture_camera_frame_bytes,
     capture_in_flight,
     get_camera_port,
     is_chamber_image_model,
-    read_flashforge_mjpeg_frame,
+    read_camera_source_frame,
 )
 from backend.app.services.camera_profiles import DEFAULT_PROFILE, get_camera_profile
-from backend.app.services.flashforge_local import is_flashforge_model
+from backend.app.services.printer_drivers import CameraSource, camera_source_at, driver_spec_at
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +92,7 @@ class CameraDiagnoseStage:
 @dataclass
 class CameraDiagnoseResult:
     printer_id: int
-    protocol: str  # "rtsp" | "chamber_image" | "flashforge_mjpeg"
+    protocol: str  # "rtsp" | "chamber_image" | "<vendor>_mjpeg" (a driver's HTTP camera)
     port: int
     # Whether this model's camera path uses the default profile or has
     # an override entry in ``camera_profiles._PROFILES``. Useful for
@@ -226,13 +227,13 @@ async def _check_first_frame(
     )
 
 
-async def _check_flashforge_first_frame(ip_address: str, timeout: int) -> CameraDiagnoseStage:
-    """Stage 2 for FlashForge — capture one frame from the local MJPEG endpoint."""
+async def _check_driver_first_frame(source: CameraSource, timeout: int) -> CameraDiagnoseStage:
+    """Stage 2 for a driver's HTTP camera (FlashForge, Klipper) — capture one frame."""
     started = time.monotonic()
     try:
-        jpeg = await read_flashforge_mjpeg_frame(ip_address=ip_address, timeout=timeout)
+        jpeg = await read_camera_source_frame(source, timeout=timeout)
     except Exception as exc:  # noqa: BLE001 — preserve Bambu diagnostic behavior
-        logger.warning("FlashForge camera diagnose first-frame capture raised: %s", exc)
+        logger.warning("HTTP camera diagnose first-frame capture raised: %s", exc)
         return CameraDiagnoseStage(
             name="first_frame",
             status="failed",
@@ -281,6 +282,7 @@ async def diagnose_camera(
     live_frame_age_seconds: float | None = None,
     tcp_timeout: float = 3.0,
     capture_timeout: int = 15,
+    driver_camera: tuple[str, CameraSource] | None = None,
 ) -> CameraDiagnoseResult:
     """Run the camera diagnostic and return a structured result.
 
@@ -290,11 +292,22 @@ async def diagnose_camera(
     fresh frame is already buffered, the diagnostic short-circuits with
     a ``live_stream_active`` stage and ``all_ok`` summary — real-world
     proof of a working camera beats any synthetic test.
+
+    ``driver_camera`` is the vendor and HTTP camera of a printer whose driver
+    serves one (FlashForge, Klipper); without it, one is looked up by address
+    and model.
     """
-    is_flashforge = is_flashforge_model(model)
-    is_chamber = False if is_flashforge else is_chamber_image_model(model)
-    protocol = "flashforge_mjpeg" if is_flashforge else "chamber_image" if is_chamber else "rtsp"
-    port = 8080 if is_flashforge else get_camera_port(model)
+    if driver_camera is None:
+        spec = driver_spec_at(ip_address, model)
+        if spec.camera is not None:
+            source = await asyncio.to_thread(camera_source_at, ip_address, access_code, model)
+            driver_camera = (spec.vendor, source) if source else None
+    source = driver_camera[1] if driver_camera else None
+    camera_url = urlparse((source.snapshot_url or source.stream_url or "") if source else "")
+    is_chamber = False if source else is_chamber_image_model(model)
+    protocol = f"{driver_camera[0]}_mjpeg" if driver_camera else "chamber_image" if is_chamber else "rtsp"
+    port = (camera_url.port or 80) if source else get_camera_port(model)
+    camera_host = camera_url.hostname or ip_address if source else ip_address
 
     result = CameraDiagnoseResult(
         printer_id=printer_id,
@@ -325,7 +338,7 @@ async def diagnose_camera(
         return result
 
     # Stage 1
-    tcp_stage = await _check_tcp_reachable(ip_address, port, tcp_timeout)
+    tcp_stage = await _check_tcp_reachable(camera_host, port, tcp_timeout)
     result.stages.append(tcp_stage)
     if tcp_stage.status != "ok":
         result.overall_status = "failed"
@@ -337,8 +350,8 @@ async def diagnose_camera(
 
     # Stage 2
     frame_stage = (
-        await _check_flashforge_first_frame(ip_address, capture_timeout)
-        if is_flashforge
+        await _check_driver_first_frame(source, capture_timeout)
+        if source
         else await _check_first_frame(ip_address, access_code, model, capture_timeout)
     )
     result.stages.append(frame_stage)

@@ -196,7 +196,7 @@ import { ConfirmOutcomeDialog } from '../components/ConfirmOutcomeDialog';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { api, discoveryApi, firmwareApi, withMediaToken, ApiError } from '../api/client';
 import { formatDateOnly, formatDateTime, formatETA, formatDuration, formatDurationFromHours, parseUTCDate } from '../utils/date';
-import type { Printer, PrinterCreate, PrinterStatus, PandaBreathCommand, PandaBreathMode, PandaBreathState, AMSUnit, AMSTray, DiscoveredPrinter, FirmwareUpdateInfo, FirmwareUploadStatus, LinkedSpoolInfo, SpoolAssignment, HMSError, InventorySpool, SmartPlug, PrinterDiagnosticResult } from '../api/client';
+import type { Printer, PrinterCreate, PrinterStatus, PandaBreathCommand, PandaBreathMode, PandaBreathState, AMSUnit, AMSTray, DiscoveredPrinter, FirmwareUpdateInfo, FirmwareUploadStatus, LinkedSpoolInfo, SpoolAssignment, HMSError, InventorySpool, SmartPlug, PrinterDiagnosticResult, PrinterVendor } from '../api/client';
 import { Card, CardContent } from '../components/Card';
 import { Button } from '../components/Button';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -9195,11 +9195,13 @@ function AccessCodeInput({
   onChange,
   placeholder,
   required,
+  maxLength,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
   required?: boolean;
+  maxLength?: number;
 }) {
   const { t } = useTranslation();
   const [shown, setShown] = useState(false);
@@ -9209,6 +9211,7 @@ function AccessCodeInput({
         {...NO_AUTOFILL_SECRET}
         type={shown ? 'text' : 'password'}
         required={required}
+        maxLength={maxLength}
         aria-label={t('printers.accessCode')}
         className="w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none pr-10"
         value={value}
@@ -9224,6 +9227,63 @@ function AccessCodeInput({
         {shown ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
       </button>
     </div>
+  );
+}
+
+// Host name or IPv4 address, as the backend accepts it.
+const HOST_PATTERN =
+  '(\\d{1,3}(\\.\\d{1,3}){3}|[a-zA-Z0-9]([a-zA-Z0-9\\-]{0,61}[a-zA-Z0-9])?(\\.[a-zA-Z0-9]([a-zA-Z0-9\\-]{0,61}[a-zA-Z0-9])?)*)';
+
+// Printers reached over a web API may need a port after the address.
+function hostPattern(withPort: boolean): string {
+  return withPort ? `${HOST_PATTERN}(:\\d{1,5})?` : HOST_PATTERN;
+}
+
+/** Model field for a printer brand with a driver: its models to pick from,
+ * and a free-text name when the brand takes models it doesn't list. */
+function DriverModelInput({
+  spec,
+  value,
+  onChange,
+}: {
+  spec: PrinterVendor | undefined;
+  value: string;
+  onChange: (model: string) => void;
+}) {
+  const { t } = useTranslation();
+  const className =
+    'w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none';
+  const models = spec?.models ?? [];
+  if (spec && models.length > 0 && !spec.other_models) {
+    return (
+      <select className={className} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{t('printers.modal.selectModel')}</option>
+        {models.map((m) => (
+          <option key={m} value={m}>{m}</option>
+        ))}
+      </select>
+    );
+  }
+  const listId = spec && models.length > 0 ? `printer-models-${spec.vendor}` : undefined;
+  return (
+    <>
+      <input
+        type="text"
+        list={listId}
+        className={className}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={listId ? t('printers.modal.modelPickOrType') : t('printers.modal.modelNamePlaceholder')}
+        maxLength={100}
+      />
+      {listId && (
+        <datalist id={listId}>
+          {models.map((m) => (
+            <option key={m} value={m} />
+          ))}
+        </datalist>
+      )}
+    </>
   );
 }
 
@@ -9258,6 +9318,10 @@ export function AddPrinterModal({
   const vendor = form.vendor || 'bambu';
   const isBambu = vendor === 'bambu';
   const vendorSpec = vendors?.find((v) => v.vendor === vendor);
+  // A brand's driver may find the serial itself, or work without an access code.
+  const serialRequired = vendorSpec?.serial_number_required ?? true;
+  const accessCodeRequired = vendorSpec?.access_code_required ?? true;
+  const addressHasPort = vendorSpec?.address_has_port ?? false;
 
   // Discovery state
   const [discovering, setDiscovering] = useState(false);
@@ -9635,32 +9699,44 @@ export function AddPrinterModal({
               <input
                 type="text"
                 required
-                pattern="(\d{1,3}(\.\d{1,3}){3}|[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?)*)"
+                pattern={hostPattern(addressHasPort)}
                 className="w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none"
                 value={form.ip_address}
                 onChange={(e) => setCheckedFields({ ip_address: e.target.value })}
-                placeholder={t('printers.modal.hostPlaceholder')}
+                placeholder={addressHasPort ? t('printers.modal.hostWithPortPlaceholder') : t('printers.modal.hostPlaceholder')}
               />
             </div>
             <div>
-              <label className="block text-sm text-bambu-gray mb-1">{t('printers.serialNumber')}</label>
+              <label className="block text-sm text-bambu-gray mb-1">
+                {serialRequired ? t('printers.serialNumber') : t('printers.modal.serialOptional')}
+              </label>
               <input
                 type="text"
-                required
+                required={serialRequired}
                 className="w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none"
                 value={form.serial_number}
                 onChange={(e) => setCheckedFields({ serial_number: e.target.value })}
                 placeholder={isBambu ? '01P00A000000000' : undefined}
+                maxLength={50}
               />
+              {!serialRequired && (
+                <p className="text-xs text-bambu-gray mt-1">{t('printers.modal.serialOptionalHelp')}</p>
+              )}
             </div>
             <div>
-              <label className="block text-sm text-bambu-gray mb-1">{t('printers.accessCode')}</label>
+              <label className="block text-sm text-bambu-gray mb-1">
+                {accessCodeRequired ? t('printers.accessCode') : t('printers.modal.accessCodeOptional')}
+              </label>
               <AccessCodeInput
-                required
+                required={accessCodeRequired}
+                maxLength={vendorSpec?.access_code_max_length}
                 value={form.access_code}
                 onChange={(access_code) => setCheckedFields({ access_code })}
-                placeholder={t('printers.modal.fromPrinterSettings')}
+                placeholder={accessCodeRequired ? t('printers.modal.fromPrinterSettings') : ''}
               />
+              {!accessCodeRequired && (
+                <p className="text-xs text-bambu-gray mt-1">{t('printers.modal.accessCodeOptionalHelp')}</p>
+              )}
             </div>
             <div>
               <label className="block text-sm text-bambu-gray mb-1">{t('printers.modal.modelOptional')}</label>
@@ -9702,25 +9778,11 @@ export function AddPrinterModal({
                     <option value="X2D">X2D</option>
                   </optgroup>
                 </select>
-              ) : vendorSpec && vendorSpec.models.length > 0 ? (
-                <select
-                  className="w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none"
-                  value={form.model || ''}
-                  onChange={(e) => setForm({ ...form, model: e.target.value })}
-                >
-                  <option value="">{t('printers.modal.selectModel')}</option>
-                  {vendorSpec.models.map((m) => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
-                </select>
               ) : (
-                <input
-                  type="text"
-                  className="w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none"
+                <DriverModelInput
+                  spec={vendorSpec}
                   value={form.model || ''}
-                  onChange={(e) => setForm({ ...form, model: e.target.value })}
-                  placeholder={t('printers.modal.modelNamePlaceholder')}
-                  maxLength={100}
+                  onChange={(model) => setForm({ ...form, model })}
                 />
               )}
             </div>
@@ -10127,6 +10189,18 @@ function EditPrinterModal({
   const { data: settings } = useUiSettings();
   const currency = getCurrencySymbol(settings?.currency || 'USD');
 
+  // Printers of other brands follow their driver's rules for the address,
+  // access code and model.
+  const isBambu = (printer.vendor || 'bambu') === 'bambu';
+  const { data: vendors } = useQuery({
+    queryKey: ['printerVendors'],
+    queryFn: api.getPrinterVendors,
+    staleTime: Infinity,
+    enabled: !isBambu,
+  });
+  const vendorSpec = isBambu ? undefined : vendors?.find((v) => v.vendor === printer.vendor);
+  const addressHasPort = vendorSpec?.address_has_port ?? false;
+
   // Groups can be given a location (#1727), so a move changes who can use the
   // printer. Non-admins can't read groups; the server refuses their move instead.
   const { data: groups } = useQuery({
@@ -10263,11 +10337,11 @@ function EditPrinterModal({
               <input
                 type="text"
                 required
-                pattern="(\d{1,3}(\.\d{1,3}){3}|[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?)*)"
+                pattern={hostPattern(addressHasPort)}
                 className="w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none"
                 value={form.ip_address}
                 onChange={(e) => setCheckedFields({ ip_address: e.target.value })}
-                placeholder={t('printers.modal.hostPlaceholder')}
+                placeholder={addressHasPort ? t('printers.modal.hostWithPortPlaceholder') : t('printers.modal.hostPlaceholder')}
               />
             </div>
             <div>
@@ -10283,6 +10357,7 @@ function EditPrinterModal({
             <div>
               <label className="block text-sm text-bambu-gray mb-1">{t('printers.accessCode')}</label>
               <AccessCodeInput
+                maxLength={vendorSpec?.access_code_max_length}
                 value={form.access_code}
                 onChange={(access_code) => setCheckedFields({ access_code })}
                 placeholder={t('printers.accessCodePlaceholder')}
@@ -10290,43 +10365,51 @@ function EditPrinterModal({
             </div>
             <div>
               <label className="block text-sm text-bambu-gray mb-1">{t('printers.model')}</label>
+              {isBambu ? (
               <select
-                className="w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none"
-                value={form.model}
-                onChange={(e) => setForm({ ...form, model: e.target.value })}
-              >
-                <option value="">{t('printers.modal.selectModel')}</option>
-                <optgroup label={t('printers.modal.seriesGroup', { series: 'A1' })}>
-                  <option value="A1">A1</option>
-                  <option value="A1 Mini">A1 Mini</option>
-                </optgroup>
-                <optgroup label={t('printers.modal.seriesGroup', { series: 'A2' })}>
-                  <option value="A2L">A2L</option>
-                </optgroup>
-                <optgroup label={t('printers.modal.seriesGroup', { series: 'H2' })}>
-                  <option value="H2C">H2C</option>
-                  <option value="H2D">H2D</option>
-                  <option value="H2D Pro">H2D Pro</option>
-                  <option value="H2S">H2S</option>
-                </optgroup>
-                <optgroup label={t('printers.modal.seriesGroup', { series: 'H3' })}>
-                  <option value="H3C">H3C</option>
-                </optgroup>
-                <optgroup label={t('printers.modal.seriesGroup', { series: 'P' })}>
-                  <option value="P1P">P1P</option>
-                  <option value="P1S">P1S</option>
-                  <option value="P2S">P2S</option>
-                  <option value="P3C">P3C</option>
-                </optgroup>
-                <optgroup label={t('printers.modal.seriesGroup', { series: 'X1' })}>
-                  <option value="X1">X1</option>
-                  <option value="X1C">X1 Carbon</option>
-                  <option value="X1E">X1E</option>
-                </optgroup>
-                <optgroup label={t('printers.modal.seriesGroup', { series: 'X2' })}>
-                  <option value="X2D">X2D</option>
-                </optgroup>
-              </select>
+                  className="w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none"
+                  value={form.model}
+                  onChange={(e) => setForm({ ...form, model: e.target.value })}
+                >
+                  <option value="">{t('printers.modal.selectModel')}</option>
+                  <optgroup label={t('printers.modal.seriesGroup', { series: 'A1' })}>
+                    <option value="A1">A1</option>
+                    <option value="A1 Mini">A1 Mini</option>
+                  </optgroup>
+                  <optgroup label={t('printers.modal.seriesGroup', { series: 'A2' })}>
+                    <option value="A2L">A2L</option>
+                  </optgroup>
+                  <optgroup label={t('printers.modal.seriesGroup', { series: 'H2' })}>
+                    <option value="H2C">H2C</option>
+                    <option value="H2D">H2D</option>
+                    <option value="H2D Pro">H2D Pro</option>
+                    <option value="H2S">H2S</option>
+                  </optgroup>
+                  <optgroup label={t('printers.modal.seriesGroup', { series: 'H3' })}>
+                    <option value="H3C">H3C</option>
+                  </optgroup>
+                  <optgroup label={t('printers.modal.seriesGroup', { series: 'P' })}>
+                    <option value="P1P">P1P</option>
+                    <option value="P1S">P1S</option>
+                    <option value="P2S">P2S</option>
+                    <option value="P3C">P3C</option>
+                  </optgroup>
+                  <optgroup label={t('printers.modal.seriesGroup', { series: 'X1' })}>
+                    <option value="X1">X1</option>
+                    <option value="X1C">X1 Carbon</option>
+                    <option value="X1E">X1E</option>
+                  </optgroup>
+                  <optgroup label={t('printers.modal.seriesGroup', { series: 'X2' })}>
+                    <option value="X2D">X2D</option>
+                  </optgroup>
+                </select>
+              ) : (
+                <DriverModelInput
+                  spec={vendorSpec}
+                  value={form.model}
+                  onChange={(model) => setForm({ ...form, model })}
+                />
+              )}
             </div>
             <div>
               <label className="block text-sm text-bambu-gray mb-1">{t('printers.modal.locationGroupLabel')}</label>
@@ -11133,6 +11216,10 @@ export function PrintersPage() {
       // the raw message is an English fallback for non-UI clients.
       if (error instanceof ApiError && error.code === 'printer_connection_failed') {
         showToast(t('printers.toast.connectionFailedNotAdded'), 'error');
+        return;
+      }
+      if (error instanceof ApiError && error.code === 'printer_serial_required') {
+        showToast(t('printers.toast.serialRequiredNotAdded'), 'error');
         return;
       }
       showToast(error.message || t('printers.toast.failedToAdd'), 'error');

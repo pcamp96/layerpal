@@ -11,6 +11,7 @@ from sqlalchemy import select
 from backend.app.core.database import async_session
 from backend.app.models.printer import Printer
 from backend.app.models.settings import Settings
+from backend.app.services.printer_drivers import call_driver
 from backend.app.services.printer_manager import printer_manager
 
 logger = logging.getLogger(__name__)
@@ -181,7 +182,7 @@ class ChamberLightAutoOffService:
             return False
 
         logger.info("Turning on chamber light for printer %s because the door opened", printer_id)
-        if client.set_chamber_light(True):
+        if await call_driver(client, client.set_chamber_light, True):
             state.chamber_light = True
             return True
         return False
@@ -259,7 +260,7 @@ class ChamberLightAutoOffService:
                 ):
                     break
 
-                if not client.set_chamber_light(True):
+                if not await call_driver(client, client.set_chamber_light, True):
                     break
                 state.chamber_light = True
                 await asyncio.sleep(self._flash_interval)
@@ -273,7 +274,7 @@ class ChamberLightAutoOffService:
                 ):
                     break
 
-                if not client.set_chamber_light(False):
+                if not await call_driver(client, client.set_chamber_light, False):
                     break
                 state.chamber_light = False
                 await asyncio.sleep(self._flash_interval)
@@ -283,7 +284,7 @@ class ChamberLightAutoOffService:
             client = printer_manager.get_driver(printer_id)
             state = printer_manager.get_status(printer_id)
             if client and hasattr(client, "set_chamber_light") and state and getattr(state, "connected", False):
-                if client.set_chamber_light(original_on):
+                if await call_driver(client, client.set_chamber_light, original_on):
                     state.chamber_light = original_on
 
     async def check_once(self):
@@ -330,7 +331,7 @@ class ChamberLightAutoOffService:
                 printer_id,
                 minutes,
             )
-            if client.set_chamber_light(False):
+            if await call_driver(client, client.set_chamber_light, False):
                 state.chamber_light = False
                 self._idle_light_since.pop(printer_id, None)
 
@@ -384,7 +385,7 @@ class ChamberLightAutoOffService:
 
             reason = "first layer completion" if should_turn_off_for_layer else f"{minutes} print minute(s)"
             logger.info("Auto-turning off chamber light for printer %s after %s", printer_id, reason)
-            if client.set_chamber_light(False):
+            if await call_driver(client, client.set_chamber_light, False):
                 state.chamber_light = False
                 self._print_light_since.pop(printer_id, None)
                 self._print_light_layer_off_done.add(printer_id)

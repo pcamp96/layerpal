@@ -90,6 +90,24 @@ def test_a_stop_on_an_idle_printer_leaves_no_mark(marks, state, marked):
     assert (4 in marks) is marked
 
 
+def test_a_stop_that_returns_once_the_printer_is_idle_still_marks(marks):
+    """Klipper's cancel answers when it is done: the printer reads idle by then."""
+    from types import SimpleNamespace
+
+    status = SimpleNamespace(state="RUNNING")
+
+    def cancel(printer_id):
+        status.state = "IDLE"
+        return True
+
+    with (
+        patch("backend.app.services.print_control.printer_manager.stop_print", side_effect=cancel),
+        patch("backend.app.services.print_control.printer_manager.get_status", return_value=status),
+    ):
+        assert stop_print_by_user(4) is True
+    assert 4 in marks
+
+
 def test_the_queue_marks_an_idle_printer_too(marks):
     """The queue stops a job it knows it started; a printer that reads idle
     there may simply not have reported yet."""

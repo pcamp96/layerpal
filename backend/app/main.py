@@ -170,6 +170,7 @@ from backend.app.services.print_storage import (
     ftp_probe_paths,
     print_file_reachable_over_ftp,
 )
+from backend.app.services.printer_drivers import call_driver
 from backend.app.services.printer_manager import (
     init_printer_connections,
     parse_plate_id,
@@ -2682,7 +2683,9 @@ async def on_printer_status_change(printer_id: int, state: PrinterState):
             )
         else:
             try:
-                stopped = printer_manager.stop_print(printer_id)
+                stopped = await call_driver(
+                    printer_manager.get_driver(printer_id), printer_manager.stop_print, printer_id
+                )
                 if stopped:
                     _unauthorized_print_kill_sent.add(printer_id)
                     _kill_switch_stopped.add(printer_id)
@@ -6338,9 +6341,10 @@ async def on_print_start(printer_id: int, data: dict):
                             f"[PLATE CHECK] Objects detected on plate for printer {printer_id}! "
                             f"Confidence: {plate_result.confidence:.0%}, Diff: {plate_result.difference_percent:.1f}%"
                         )
-                        pause_client = printer_manager.get_client(printer_id)
+                        # Any brand's driver pauses (pause_print is in the driver contract).
+                        pause_client = printer_manager.get_driver(printer_id)
                         if pause_client:
-                            pause_client.pause_print()
+                            await call_driver(pause_client, pause_client.pause_print)
                             logger.info("[PLATE CHECK] Print paused for printer %s", printer_id)
 
                         # Snapshot while the light's still on — restoring it first

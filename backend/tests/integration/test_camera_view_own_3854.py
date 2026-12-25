@@ -311,7 +311,7 @@ async def test_outside_their_printers_the_stream_and_snapshot_are_a_404(
         await _start(db_session, printer, other[0])
     token = await _mint(async_client, jwt)
 
-    async def snapshot(_printer_id, _printer):
+    async def snapshot(_printer_id, _printer, _camera=None):
         return Response(content=b"jpeg", media_type="image/jpeg")
 
     with patch("backend.app.api.routes.camera._snapshot_response", snapshot):
@@ -598,7 +598,7 @@ async def test_the_snapshot_follows_the_print(async_client, friend, other, print
     user_id, jwt = friend
     token = await _mint(async_client, jwt)
 
-    async def snapshot(_printer_id, _printer):
+    async def snapshot(_printer_id, _printer, _camera=None):
         return Response(content=b"jpeg", media_type="image/jpeg")
 
     with patch("backend.app.api.routes.camera._snapshot_response", snapshot):

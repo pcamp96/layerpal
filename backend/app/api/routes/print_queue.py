@@ -3758,13 +3758,13 @@ async def stop_queue_item(
     # printer reports later is the user's cancel. Marked before the first await
     # so an on_print_complete arriving during the db.commit() yield already
     # sees the flag (no spurious "print failed" notification).
-    from backend.app.services.print_control import stop_print_by_user
+    from backend.app.services.print_control import stop_print_by_user_async
 
     stop_sent = False
     try:
         # A printing job always has a printer; without one there is nothing to stop.
         if printer_id is not None:
-            stop_sent = stop_print_by_user(printer_id, mark_when_unsent=True)
+            stop_sent = await stop_print_by_user_async(printer_id, mark_when_unsent=True)
         if not stop_sent:
             logger.warning("stop_print returned False for printer %s - printer may not be connected", printer_id)
     except Exception as e:
