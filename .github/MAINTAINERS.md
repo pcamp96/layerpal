@@ -74,7 +74,7 @@ during review. PRs by the repository owner skip every job.
 | `frontend-tests` | Vitest unit tests | Yes |
 | `frontend-build` | Vite production build | Yes |
 | `docker-backend-tests` | Backend tests in the Docker image, 4 shards | Yes |
-| `docker-test` | Docker image build and integration tests | Yes |
+| `docker-test` | Docker image build, container health and API checks | Yes |
 | `ci-result` | Fails unless every job above marked Yes passed or was skipped | Required |
 
 ### Fixing CI Failures
