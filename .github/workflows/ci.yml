@@ -433,10 +433,15 @@ jobs:
         run: npm run typecheck
 
   frontend-tests:
-    name: Frontend Tests
+    name: Frontend Tests (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     if: github.event_name == 'push' || github.event.pull_request.user.login != github.repository_owner
     needs: [frontend-lint, frontend-typecheck]
+    strategy:
+      # As for the backend: every shard's failures, not just the first one's.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v6
 
@@ -451,17 +456,23 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Run tests
-        # 1.4.0 has 543 test files; the run took longer than 10 minutes
+      # `npm run test:run`, split: one job running every file took 10-12 minutes.
+      - name: Run tests (shard ${{ matrix.shard }}/4)
         timeout-minutes: 20
         working-directory: frontend
-        run: npm run test:run
+        run: npx vitest run --shard=${{ matrix.shard }}/4
+
+      - name: Check translations
+        if: matrix.shard == 1
+        working-directory: frontend
+        run: npm run check:i18n
 
   frontend-build:
     name: Frontend Build
     runs-on: ubuntu-latest
     if: github.event_name == 'push' || github.event.pull_request.user.login != github.repository_owner
-    needs: [frontend-tests]
+    # Not the tests: CI Result needs both, and waiting only makes CI longer.
+    needs: [frontend-lint, frontend-typecheck]
     steps:
       - uses: actions/checkout@v6
 
@@ -545,7 +556,8 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'push' || github.event.pull_request.user.login != github.repository_owner
     timeout-minutes: 15
-    needs: [backend-tests, frontend-build]
+    # Only the quick checks, so it runs beside the tests instead of after them.
+    needs: [backend-lint, frontend-lint, frontend-typecheck]
     steps:
       - uses: actions/checkout@v6
 
