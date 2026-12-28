@@ -64,6 +64,9 @@ class DriverSpec:
     access_code_max_length: int = 20
     # The address may carry a port ("host:7125").
     address_has_port: bool = False
+    # This brand's printers print a plain ``.gcode`` file, so ``files`` stores
+    # one as it is. False: G-code reaches them only inside a sliced 3MF.
+    plain_gcode: bool = False
     # The slicer sidecar that slices for this brand's printers
     # ("orcaslicer" or "bambu_studio"), whatever the ``preferred_slicer``
     # setting says. None: the setting decides.
@@ -118,6 +121,14 @@ def vendor_of(printer: Any) -> str:
     if isinstance(vendor, str) and vendor.strip():
         return vendor.strip().lower()
     return DEFAULT_VENDOR
+
+
+def takes_plain_gcode(printer: Any) -> bool:
+    """Whether a printer prints a plain ``.gcode`` file (``DriverSpec.plain_gcode``)."""
+    try:
+        return get_driver_spec(vendor_of(printer)).plain_gcode
+    except KeyError:
+        return False
 
 
 def vendor_for_model(model: str | None) -> str | None:

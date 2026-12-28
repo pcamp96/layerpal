@@ -726,7 +726,8 @@ async def test_library_print_without_a_parseable_print_time_does_not_crash(tmp_p
                     serial_number=f"NT-{n}",
                     ip_address=f"10.2.0.{n + 1}",
                     access_code="access-code",
-                    model="A1",
+                    model="Elegoo OrangeStorm Giga",
+                    vendor="klipper",  # prints a plain .gcode; the dispatch refuses one on a Bambu
                 )
                 db.add(printer)
                 await db.flush()

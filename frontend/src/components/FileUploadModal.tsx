@@ -39,9 +39,11 @@ interface FileUploadModalProps {
   accept?: string;
   /** Pre-seed the modal with files (e.g. from a page-wide drop) on first mount. */
   initialFiles?: File[];
+  /** The printer the files are about to be printed on: the server refuses one it can't print. */
+  printerId?: number;
 }
 
-export function FileUploadModal({ folderId, onClose, onUploadComplete, onFileUploaded, autoUpload, validateFile, accept, initialFiles }: FileUploadModalProps) {
+export function FileUploadModal({ folderId, onClose, onUploadComplete, onFileUploaded, autoUpload, validateFile, accept, initialFiles, printerId }: FileUploadModalProps) {
   const { t } = useTranslation();
   const { hasPermission } = useAuth();
   // Marking files as clearing their plate needs the permission that confirms a cleared plate (#3576).
@@ -99,7 +101,7 @@ export function FileUploadModal({ folderId, onClose, onUploadComplete, onFileUpl
             error: result.errors.length > 0 ? t('fileManager.zipFilesFailed', '{{count}} files failed', { count: result.errors.length }) : undefined,
           });
         } else {
-          const result = await api.uploadLibraryFile(uf.file, folderId, generateStlThumbnails, clearsPlate);
+          const result = await api.uploadLibraryFile(uf.file, folderId, generateStlThumbnails, clearsPlate, printerId);
           updateFileStatus(uf.file, { status: 'success' });
           const error = onFileUploaded?.(result);
           if (error) {

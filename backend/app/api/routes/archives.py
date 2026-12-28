@@ -57,6 +57,7 @@ from backend.app.services.bambu_ftp import ftps_handshake_blocked, list_files_re
 from backend.app.services.design_settings import overrides_from_config
 from backend.app.services.filament_requirements import annotate_rack_groups
 from backend.app.services.filament_setting_overrides import file_filament_setting_overrides
+from backend.app.services.plain_gcode import is_plain_gcode
 from backend.app.services.print_confirmation import (
     is_one_tap_request,
     is_unattended_fetch,
@@ -4734,6 +4735,16 @@ async def get_archive_capabilities(
         if source_volume["x"] != 256 or source_volume["y"] != 256 or source_volume["z"] != 256:
             build_volume = source_volume
 
+    if is_plain_gcode(file_path):
+        # The file is the G-code itself, with no model or project in it.
+        return {
+            "has_model": has_model,
+            "has_gcode": True,
+            "has_source": has_source,
+            "build_volume": build_volume,
+            "filament_colors": filament_colors,
+        }
+
     try:
         with zipfile.ZipFile(file_path, "r") as zf:
             names = zf.namelist()
@@ -4867,6 +4878,12 @@ async def get_gcode(
 
     if plate is not None and plate < 1:
         raise HTTPException(400, "Plate index must be >= 1")
+
+    if is_plain_gcode(file_path):
+        # The file is the G-code itself, of its one plate.
+        if plate is not None and plate != 1:
+            raise HTTPException(404, f"Plate {plate} not found in this archive")
+        return FileResponse(file_path, media_type="text/plain")
 
     try:
         with zipfile.ZipFile(file_path, "r") as zf:

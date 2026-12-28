@@ -96,6 +96,7 @@ from backend.app.services.ha_sensor_manager import ha_sensor_manager
 from backend.app.services.inventory_stock import StockEntry, inventory_stock, stock_in
 from backend.app.services.mqtt_relay import mqtt_relay
 from backend.app.services.notification_service import notification_service
+from backend.app.services.plain_gcode import plain_gcode_refusal
 from backend.app.services.plate_changer import is_count_pending, is_count_unknown
 from backend.app.services.print_cost_estimate import estimate_queue_source_cost
 from backend.app.services.printer_drivers import call_driver
@@ -12915,8 +12916,13 @@ class PrintScheduler:
         # both state a size for are compared.
         sliced_nozzle = archive.nozzle_diameter if archive else None
         nozzle_status = printer_manager.get_status(printer.id)
-        mismatch_msg = None
-        if sliced_nozzle:
+        # Plain G-code on a printer that only takes a sliced 3MF. The queue
+        # routes refuse the pair; this holds for a job from anywhere else, or
+        # from before they did. Sent on, it would reach the printer named
+        # .3mf and be refused there as unreadable (#1401).
+        mismatch_msg = plain_gcode_refusal(file_path, printer)
+        mismatch_reason = "plain_gcode" if mismatch_msg else "nozzle_mismatch"
+        if not mismatch_msg and sliced_nozzle:
             installed = _installed_nozzle_diameters(nozzle_status)
             rack = _rack_nozzle_diameters(nozzle_status)
             mismatch_msg = _nozzle_mismatch_message(sliced_nozzle, installed, rack)
@@ -12928,7 +12934,7 @@ class PrintScheduler:
         if mismatch_msg:
             if not await self._fail_dispatch(db, item, mismatch_msg):
                 return
-            logger.warning("Queue item %s: nozzle mismatch — %s", item.id, mismatch_msg)
+            logger.warning("Queue item %s: %s — %s", item.id, mismatch_reason, mismatch_msg)
             await notification_service.on_queue_job_failed(
                 job_name=filename.replace(".gcode.3mf", "").replace(".3mf", ""),
                 printer_id=printer.id,
@@ -12941,7 +12947,7 @@ class PrintScheduler:
                     user_id=item.created_by_id,
                     queue_item_id=item.id,
                     printer_id=item.printer_id,
-                    reason="nozzle_mismatch",
+                    reason=mismatch_reason,
                 )
             except Exception:
                 pass

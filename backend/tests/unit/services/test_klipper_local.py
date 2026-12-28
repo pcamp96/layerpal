@@ -1295,7 +1295,7 @@ class TestBedZones:
         assert KlipperFiles("192.0.2.72").upload(source, "/cube.3mf") is True
         assert uploads[0]["content"] == ZONE_1_START + b"M140 T1 S60\n"
 
-    def test_uploaded_plain_gcode_is_sent_as_it_is(self, moonraker, tmp_path):
+    def test_uploaded_plain_gcode_is_narrowed(self, moonraker, tmp_path):
         uploads: list[dict] = []
         moonraker.routes[("POST", "/server/files/upload")] = upload_route(uploads)
         gcode = ZONE_1_START + b"M140 S60 ; set bed temperature\n"
@@ -1303,7 +1303,8 @@ class TestBedZones:
         source.write_bytes(gcode)
 
         assert KlipperFiles("192.0.2.72").upload(source, "/cube.gcode") is True
-        assert uploads[0]["content"] == gcode
+        assert uploads[0]["content"] == ZONE_1_START + b"M140 T1 S60\n"
+        assert source.read_bytes() == gcode
 
 
 class TestFiles:
