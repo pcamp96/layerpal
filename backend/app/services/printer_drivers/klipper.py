@@ -126,6 +126,7 @@ SPEC = DriverSpec(
     # Moonraker API keys are 32 hex characters.
     access_code_max_length=64,
     address_has_port=True,
+    plain_gcode=True,
     # Bambu Studio has no profiles for Klipper printers; OrcaSlicer does.
     slicer="orcaslicer",
 )

@@ -80,6 +80,7 @@ from backend.app.services.finance_budget import (
     validate_print_budget,
 )
 from backend.app.services.ha_sensor_manager import ha_sensor_manager
+from backend.app.services.plain_gcode import plain_gcode_model_refusal, plain_gcode_refusal
 from backend.app.services.print_batch import (
     BatchDispatchError,
     add_queue_item_clone,
@@ -985,6 +986,15 @@ async def _queue_item_sliced_for(db: AsyncSession, item: PrintQueueItem) -> str 
     return None
 
 
+async def _queue_item_file(db: AsyncSession, item: PrintQueueItem) -> str | None:
+    """The stored path of the file a queue item prints, None when it has none."""
+    if item.archive_id:
+        return await db.scalar(select(PrintArchive.file_path).where(PrintArchive.id == item.archive_id))
+    if item.library_file_id:
+        return await db.scalar(select(LibraryFile.file_path).where(LibraryFile.id == item.library_file_id))
+    return None
+
+
 async def _active_printer_model(db: AsyncSession, model: str) -> str | None:
     """The model as an active printer spells it, matched without regard to case
     as the scheduler matches it ("x1c" finds the X1Cs); None when no active
@@ -1588,6 +1598,9 @@ async def _resolve_queue_variants(
                 f"{library_file.filename} was sliced for {sliced_for} and cannot be dispatched to {model} printers",
             )
 
+        if refusal := await plain_gcode_model_refusal(db, library_file.file_path, model):
+            raise HTTPException(400, f"{library_file.filename}: {refusal}")
+
         # The printers' own spelling, matched without regard to case
         has_printer = await _active_printer_model(db, model)
         model = has_printer or model
@@ -1822,6 +1835,13 @@ async def add_to_queue(
         file_path = settings.base_dir / archive.file_path
     elif library_file:
         file_path = library_file_disk_path(library_file)
+    # Plain G-code goes only to a printer that prints it.
+    if target_printer is not None:
+        refusal = plain_gcode_refusal(file_path, target_printer)
+    else:
+        refusal = await plain_gcode_model_refusal(db, file_path, target_model_norm)
+    if refusal:
+        raise HTTPException(400, refusal)
     if library_file is not None:
         ensure_sliced(file_path, library_file.filename)
     elif archive is not None:
@@ -2281,7 +2301,10 @@ async def bulk_update_queue_items(
         if (
             rebinds
             and bulk_printer is not None
-            and gcode_mismatch_message(await _queue_item_sliced_for(db, item), bulk_printer.model)
+            and (
+                gcode_mismatch_message(await _queue_item_sliced_for(db, item), bulk_printer.model)
+                or plain_gcode_refusal(await _queue_item_file(db, item), bulk_printer)
+            )
         ):
             mismatched_count += 1
             continue
@@ -3264,6 +3287,8 @@ async def update_queue_item(
         # Cross-model safety gate (#2578, #3843), as for a target model below.
         if mismatch := gcode_mismatch_message(await _queue_item_sliced_for(db, item), new_printer.model):
             raise HTTPException(400, mismatch)
+        if refusal := plain_gcode_refusal(await _queue_item_file(db, item), new_printer):
+            raise HTTPException(400, refusal)
 
     # Validate target_model has active printers
     if "target_model" in update_data and update_data["target_model"]:
@@ -3276,6 +3301,8 @@ async def update_queue_item(
         # a mismatched target can't be introduced by editing either.
         if mismatch := gcode_mismatch_message(await _queue_item_sliced_for(db, item), update_data["target_model"]):
             raise HTTPException(400, mismatch)
+        if refusal := await plain_gcode_model_refusal(db, await _queue_item_file(db, item), active_model):
+            raise HTTPException(400, refusal)
 
     # A job that now waits for any printer of a model keeps nothing that was
     # resolved against one printer: the scheduler picks the printer and maps

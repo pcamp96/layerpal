@@ -23,6 +23,7 @@ from backend.app.core.tasks import spawn_background_task
 from backend.app.models.archive import PrintArchive
 from backend.app.models.filament import Filament
 from backend.app.models.printer import Printer
+from backend.app.services.plain_gcode import extract_gcode_thumbnail, is_plain_gcode, read_plain_gcode_metadata
 from backend.app.utils.archive_paths import archive_dir as resolve_archive_dir
 from backend.app.utils.ffmpeg_output import NO_FFMPEG_OUTPUT, summarize_ffmpeg_stderr
 from backend.app.utils.filename import clean_display_name
@@ -1503,9 +1504,16 @@ class ArchiveService:
             # the plate sent (#1166). Without it the parser describes another.
             plate_number = plate_id
 
-        # Parse 3MF metadata
-        parser = ThreeMFParser(dest_file, plate_number=plate_number)
-        metadata = parser.parse()
+        if is_plain_gcode(dest_file):
+            # Plain G-code, printed as it is: what a 3MF says in its config
+            # files, this says in its comments.
+            metadata = await asyncio.to_thread(read_plain_gcode_metadata, dest_file)
+            if thumbnail := await asyncio.to_thread(extract_gcode_thumbnail, dest_file):
+                metadata |= {"_thumbnail_data": thumbnail, "_thumbnail_ext": ".png"}
+        else:
+            # Parse 3MF metadata
+            parser = ThreeMFParser(dest_file, plate_number=plate_number)
+            metadata = parser.parse()
 
         # Save thumbnail if present
         thumbnail_path = None

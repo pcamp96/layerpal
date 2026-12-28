@@ -182,6 +182,29 @@ describe('PrintersPage — dropping a 3MF on a printer card', () => {
   });
 });
 
+describe('PrintersPage — dropping plain G-code on a printer card', () => {
+  beforeEach(() => {
+    uploads.length = 0;
+    permissions.granted = ['library:upload', 'queue:create'];
+  });
+
+  it('names the printer to the server and shows why it was refused', async () => {
+    const detail = "This file is plain G-code (.gcode), which Office P1S can't print";
+    const askedFor: (string | null)[] = [];
+    renderPage();
+    server.use(
+      http.post('/api/v1/library/files', ({ request }) => {
+        askedFor.push(new URL(request.url).searchParams.get('printer_id'));
+        return HttpResponse.json({ detail }, { status: 400 });
+      }),
+    );
+    fireEvent.drop(await card(), { dataTransfer: { files: [gcode()] } });
+
+    expect(await screen.findByText(detail)).toBeInTheDocument();
+    expect(askedFor).toEqual(['1']);
+  });
+});
+
 describe('PrintersPage — Direct Print removes its upload only for users who may delete it (#3880)', () => {
   // The queue refuses cleanup_library_after_dispatch without library:delete_own or
   // library:delete_all. Sending it regardless had the upload succeed, the queue answer

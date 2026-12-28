@@ -1,8 +1,6 @@
 """API routes for File Manager (Library) functionality."""
 
 import asyncio
-import base64
-import binascii
 import contextlib
 import functools
 import hashlib
@@ -122,6 +120,14 @@ from backend.app.services.library_folder_access import (
     visible_folder_ids,
 )
 from backend.app.services.pdf_thumbnail import generate_pdf_thumbnail
+from backend.app.services.plain_gcode import (
+    extract_gcode_thumbnail,
+    is_plain_gcode,
+    plain_gcode_model_refusal,
+    plain_gcode_printer_exists,
+    plain_gcode_refusal,
+    read_plain_gcode_metadata,
+)
 from backend.app.services.plate_thumbnail import inject_plate_thumbnails_if_missing
 from backend.app.services.print_confirmation import confirm_outcome_for_new_queue_item
 from backend.app.services.print_defaults import default_print_options
@@ -383,7 +389,7 @@ def calculate_file_hash(file_path: Path) -> str:
     return sha256_hash.hexdigest()
 
 
-def validate_print_file_upload(filename: str, content: bytes) -> None:
+def validate_print_file_upload(filename: str, content: bytes, *, plain_gcode_ok: bool = False) -> None:
     """Reject obviously-unprintable uploads early so the printer doesn't see them (#1401).
 
     Bambu printers in network mode only parse ``.gcode.3mf`` zip containers
@@ -396,6 +402,10 @@ def validate_print_file_upload(filename: str, content: bytes) -> None:
     triggers the firmware parse failure. Catching both classes here gives an
     actionable error at the
     upload itself.
+
+    ``plain_gcode_ok`` lets a raw ``.gcode`` through, for an install with a
+    printer that prints one (Klipper). The queue then keeps the file off the
+    printers that can't (``services.plain_gcode``).
 
     Compares the filename suffix rather than ``os.path.splitext`` because
     compound extensions like ``.gcode.3mf`` show up as just ``.3mf`` after
@@ -410,7 +420,7 @@ def validate_print_file_upload(filename: str, content: bytes) -> None:
     is_3mf_upload = lower_filename.endswith(".3mf")
     is_raw_gcode_upload = lower_filename.endswith(".gcode") and not lower_filename.endswith(".gcode.3mf")
 
-    if is_raw_gcode_upload:
+    if is_raw_gcode_upload and not plain_gcode_ok:
         raise HTTPException(
             status_code=400,
             detail=(
@@ -888,69 +898,6 @@ async def save_3mf_bytes_to_library(
     await db.commit()
     await db.refresh(library_file)
     return library_file, False
-
-
-def extract_gcode_thumbnail(file_path: Path) -> bytes | None:
-    """Extract embedded thumbnail from gcode file.
-
-    Supports PrusaSlicer/BambuStudio format:
-    ; thumbnail begin WxH SIZE
-    ; base64data...
-    ; thumbnail end
-    """
-    try:
-        thumbnail_data = None
-        in_thumbnail = False
-        thumbnail_lines = []
-        best_size = 0
-
-        with open(file_path, errors="ignore") as f:
-            # Only read first 50KB for performance (thumbnails are at the start)
-            content = f.read(50000)
-
-        for line in content.split("\n"):
-            line = line.strip()
-
-            # Check for thumbnail start
-            if line.startswith("; thumbnail begin"):
-                in_thumbnail = True
-                thumbnail_lines = []
-                # Parse dimensions: "; thumbnail begin 300x300 12345"
-                match = re.search(r"(\d+)x(\d+)", line)
-                if match:
-                    width = int(match.group(1))
-                    # Prefer larger thumbnails (up to 300px)
-                    if width > best_size and width <= 300:
-                        best_size = width
-                continue
-
-            # Check for thumbnail end
-            if line.startswith("; thumbnail end"):
-                if in_thumbnail and thumbnail_lines:
-                    try:
-                        # Decode the base64 data
-                        b64_data = "".join(thumbnail_lines)
-                        decoded = base64.b64decode(b64_data)
-                        # Only keep if this is the best size or first valid thumbnail
-                        if thumbnail_data is None or best_size > 0:
-                            thumbnail_data = decoded
-                    except (binascii.Error, ValueError):
-                        pass  # Skip thumbnail with invalid base64 data
-                in_thumbnail = False
-                thumbnail_lines = []
-                continue
-
-            # Collect thumbnail data
-            if in_thumbnail and line.startswith(";"):
-                # Remove the leading "; " or ";"
-                data_line = line[1:].strip()
-                if data_line:
-                    thumbnail_lines.append(data_line)
-
-        return thumbnail_data
-    except Exception as e:
-        logger.warning("Failed to extract gcode thumbnail: %s", e)
-        return None
 
 
 def create_image_thumbnail(file_path: Path, thumbnails_dir: Path, max_size: int = 256) -> str | None:
@@ -2271,6 +2218,8 @@ async def scan_external_folder(
                         file_metadata = clean_metadata(raw_metadata)
                 except Exception as e:
                     logger.debug("Failed to extract metadata from external 3mf %s: %s", filepath, e)
+            elif file_type == "gcode":
+                file_metadata = await asyncio.to_thread(read_plain_gcode_metadata, filepath) or None
 
             # STL and PDF thumbnails are deferred to a background task spawned
             # after the scan's db.commit() — see _backfill_external_thumbnails.
@@ -2645,17 +2594,29 @@ async def upload_file(
     folder_id: int | None = None,
     generate_stl_thumbnails: bool = Query(default=True),
     clears_plate: bool = Query(default=False),
+    printer_id: int | None = Query(default=None),
     db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User | None = Depends(require_permission_if_auth_enabled(Permission.LIBRARY_UPLOAD)),
+    printer_scope: PrinterScope = RequestPrinterScope,
     actor: User | ApiKeyActor | None = RequestActor,
 ):
     """Upload a file to the library.
 
     ``clears_plate`` marks a file that clears its own plate (#3576); switching
     it on takes printers:clear_plate.
+
+    ``printer_id`` names the printer the file is about to be printed on. Plain
+    G-code that printer can't print is then refused, rather than stored and
+    refused by the queue.
     """
     if clears_plate:
         require_clear_plate_permission(actor)
+    target_printer: Printer | None = None
+    if printer_id is not None:
+        printer_scope.ensure(printer_id)
+        target_printer = await db.get(Printer, printer_id)
+        if target_printer is None:
+            raise HTTPException(status_code=404, detail="Printer not found")
     try:
         if not file.filename:
             raise HTTPException(status_code=400, detail="Filename is required")
@@ -2690,7 +2651,13 @@ async def upload_file(
         # Read upload now so the validation can sniff magic bytes; the file
         # is written to disk only after the checks. #1401.
         content = await file.read()
-        validate_print_file_upload(filename, content)
+        if target_printer is not None and (refusal := plain_gcode_refusal(filename, target_printer)):
+            raise HTTPException(status_code=400, detail=refusal)
+        validate_print_file_upload(
+            filename,
+            content,
+            plain_gcode_ok=is_plain_gcode(filename) and await plain_gcode_printer_exists(db),
+        )
 
         # Save file
         with open(file_path, "wb") as f:
@@ -2752,6 +2719,7 @@ async def upload_file(
                 logger.warning("Failed to parse 3MF: %s", e)
 
         elif ext == ".gcode":
+            metadata = await asyncio.to_thread(read_plain_gcode_metadata, file_path)
             # Extract embedded thumbnail from gcode
             try:
                 thumbnail_data = extract_gcode_thumbnail(file_path)
@@ -3061,6 +3029,7 @@ async def extract_zip_file(
                             logger.warning("Failed to parse 3MF from ZIP: %s", e)
 
                     elif ext == ".gcode":
+                        metadata = await asyncio.to_thread(read_plain_gcode_metadata, file_path)
                         try:
                             thumbnail_data = extract_gcode_thumbnail(file_path)
                             if thumbnail_data:
@@ -3554,6 +3523,14 @@ async def add_files_to_queue(
                 else:
                     inferred = resolve_variant_model(lib_file)
                     item_target_model = active_models.get(inferred.lower()) if inferred else None
+            # Plain G-code goes only to a printer that prints it.
+            if item_printer_id is not None and printer_row:
+                refusal = plain_gcode_refusal(file_path, printer_row)
+            else:
+                refusal = await plain_gcode_model_refusal(db, file_path, item_target_model)
+            if refusal:
+                errors.append(AddToQueueError(file_id=file_id, filename=lib_file.filename, error=refusal))
+                continue
 
             # Filament the scheduler must match before handing a model-based
             # item to hardware. Without it the item goes to whichever printer

@@ -126,21 +126,31 @@ the list offers only the firmware restart, which stops it.
 Klipper runs one command at a time, so a print the queue starts meanwhile waits
 its turn. The job stays with the printer and isn't sent again.
 
-## Files: 3MF in, G-code on the printer
+## Files: 3MF or G-code in, G-code on the printer
 
 Moonraker prints plain G-code, not Bambu's `.gcode.3mf`. When LayerPal uploads
 a sliced 3MF, it takes the G-code out of it (`Metadata/plate_<n>.gcode`) and
 stores that: `Bracket.3mf` becomes `Bracket.gcode`, and a 3MF with several
 sliced plates becomes `Bracket_plate1.gcode`, `Bracket_plate2.gcode` and so on.
-Starting `Bracket.3mf` plate 2 starts `Bracket_plate2.gcode`. A plain G-code
-file is stored under its own name. A 3MF without sliced G-code is refused.
+Starting `Bracket.3mf` plate 2 starts `Bracket_plate2.gcode`. A 3MF without
+sliced G-code is refused.
+
+A plain `.gcode` file works too, as the slicer exports it: upload it to the
+library or drop it on the printer's card, and it is stored on the printer under
+its own name. LayerPal reads the print time, filament, layer count, nozzle,
+printer model and preview from the slicer's comments in it.
+
+Uploads of `.gcode` files are accepted once a printer that prints them is added
+(`DriverSpec.plain_gcode`). Bambu and FlashForge printers take G-code only in a
+sliced 3MF, so a `.gcode` file can't be queued for one, by printer or by model,
+and the dispatch checks again before it sends anything.
 
 The Giga's bed is in four zones. Elegoo's start G-code heats the zones under
 the part (`M140 T1 S60`), but OrcaSlicer sets the bed temperature again at the
 second layer with a plain `M140 S60`, which heats every zone. When LayerPal
-takes the G-code out of a 3MF, a plain `M140`/`M190` above zero that comes
-after zoned commands is sent only to the zones still heated. A file that names
-no zone, `M140 S0`, and plain G-code uploads are left as they are.
+sends G-code to the printer, from a 3MF or a `.gcode` file, a plain
+`M140`/`M190` above zero that comes after zoned commands goes only to the zones
+still heated. A file that names no zone, and `M140 S0`, are left as they are.
 
 The print's job name is the stored name without `.gcode` and without the
 `_plate<n>`, which is what the queue and the archive match it by.

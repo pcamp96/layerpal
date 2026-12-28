@@ -1615,7 +1615,18 @@ class KlipperFiles:
         if not zipfile.is_zipfile(path):
             # Plain G-code. The queue names every upload "<name>.3mf", so the
             # stored name comes from the remote name with that taken off.
-            return self._upload_one(path, folder + remote_gcode_name(target or path.name), progress_callback)
+            name = remote_gcode_name(target or path.name)
+            with tempfile.TemporaryDirectory(prefix="layerpal-klipper-") as tmp:
+                gcode = Path(tmp) / "print.gcode"
+                try:
+                    with path.open("rb") as source, gcode.open("wb") as copy:
+                        narrowed = copy_gcode_narrowing_bed_zones(source, copy)
+                except OSError as exc:
+                    logger.warning("Klipper upload: could not copy %s: %s", path.name, exc)
+                    return False
+                if narrowed:
+                    logger.info("%s: %d bed temperature command(s) sent only to the zones it heats", name, narrowed)
+                return self._upload_one(gcode, folder + name, progress_callback)
 
         plates = gcode_plates_in_3mf(path)
         if not plates:

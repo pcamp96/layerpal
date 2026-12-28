@@ -4572,7 +4572,7 @@ function PrinterCard({
 
     setIsDropUploading(true);
     try {
-      const result = await api.uploadLibraryFile(file, null);
+      const result = await api.uploadLibraryFile(file, null, true, false, printer.id);
       if (!isSlicedLibraryFile(result)) {
         await api.deleteLibraryFile(result.id).catch(() => {});
         showToast(t('printers.dropNotSliced'), 'error');
@@ -4592,8 +4592,9 @@ function PrinterCard({
       }
 
       setPrintAfterUpload({ id: result.id, filename: result.filename });
-    } catch {
-      showToast(t('common.uploadFailed', 'Upload failed'), 'error');
+    } catch (err) {
+      // The server says why, such as plain G-code on a printer that takes only a sliced 3MF.
+      showToast(err instanceof Error && err.message ? err.message : t('common.uploadFailed', 'Upload failed'), 'error');
     } finally {
       setIsDropUploading(false);
     }
@@ -8405,6 +8406,7 @@ function PrinterCard({
           onClose={() => setShowUploadForPrint(false)}
           onUploadComplete={() => {}}
           autoUpload
+          printerId={printer.id}
           accept=".gcode,.3mf"
           validateFile={(file) => {
             if (!mayBeSlicedFileName(file.name)) {

@@ -9277,7 +9277,9 @@ export const api = {
     file: File,
     folderId?: number | null,
     generateStlThumbnails: boolean = true,
-    clearsPlate: boolean = false
+    clearsPlate: boolean = false,
+    /** The printer the file is about to be printed on: one it can't print is refused. */
+    printerId?: number
   ): Promise<LibraryFileUploadResponse> => {
     const formData = new FormData();
     formData.append('file', file);
@@ -9285,6 +9287,7 @@ export const api = {
     if (folderId) params.set('folder_id', String(folderId));
     params.set('generate_stl_thumbnails', String(generateStlThumbnails));
     if (clearsPlate) params.set('clears_plate', 'true');
+    if (printerId !== undefined) params.set('printer_id', String(printerId));
     const headers: Record<string, string> = {};
     if (authToken) {
       headers['Authorization'] = `Bearer ${authToken}`;

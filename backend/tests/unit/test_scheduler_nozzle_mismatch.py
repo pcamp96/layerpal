@@ -358,10 +358,10 @@ async def archive_case(tmp_path):
         await conn.run_sync(Base.metadata.create_all)
     session_maker = async_sessionmaker(engine, expire_on_commit=False)
 
-    async def make_case(*, sliced_nozzle: float | None):
+    async def make_case(*, sliced_nozzle: float | None, filename: str = "job.3mf", vendor: str = "bambu"):
         base_dir = tmp_path / "case"
         base_dir.mkdir(exist_ok=True)
-        archive_rel = Path("archives") / "job.3mf"
+        archive_rel = Path("archives") / filename
         archive_abs = base_dir / archive_rel
         archive_abs.parent.mkdir(parents=True, exist_ok=True)
         archive_abs.write_bytes(b"sliced 3mf")
@@ -373,12 +373,13 @@ async def archive_case(tmp_path):
                 ip_address="127.0.0.1",
                 access_code="ac",
                 model="H2S",
+                vendor=vendor,
             )
             db.add(printer)
             await db.flush()
             archive = PrintArchive(
                 printer_id=printer.id,
-                filename="job.3mf",
+                filename=filename,
                 file_path=str(archive_rel),
                 file_size=archive_abs.stat().st_size,
                 nozzle_diameter=sliced_nozzle,
@@ -511,3 +512,30 @@ async def test_start_print_still_blocks_a_diameter_the_rack_lacks(archive_case):
     assert "nozzle rack" in item.error_message
     ctx.upload.assert_not_called()
     ctx.start_print.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_start_print_blocks_plain_gcode_on_a_printer_that_needs_a_3mf(archive_case):
+    """The last check before the upload: a plain .gcode would reach a Bambu
+    printer named .3mf (#1401), however the job got into the queue."""
+    ctx = await archive_case(sliced_nozzle=0.4, filename="job.gcode")
+    await _run_start_print(ctx, installed_nozzles=["0.4"])
+
+    async with ctx.session_maker() as db:
+        item = await db.get(PrintQueueItem, ctx.queue_item_id)
+    assert item.status == "failed"
+    assert "plain G-code" in item.error_message and "H2S" in item.error_message
+    ctx.upload.assert_not_called()
+    ctx.start_print.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_start_print_sends_plain_gcode_to_a_klipper_printer(archive_case):
+    ctx = await archive_case(sliced_nozzle=0.4, filename="job.gcode", vendor="klipper")
+    await _run_start_print(ctx, installed_nozzles=[])
+
+    async with ctx.session_maker() as db:
+        item = await db.get(PrintQueueItem, ctx.queue_item_id)
+    assert item.status != "failed"
+    ctx.upload.assert_called_once()
+    ctx.start_print.assert_called_once()
